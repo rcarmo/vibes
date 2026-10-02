@@ -2,7 +2,7 @@
   "runtime": "vibes-go",
   "version": "52888f5f6c3752c1745bf782f5da3a294a9de015",
   "lifecycle": {
-    "prepare": "mkdir -p \"$FIXTURES_ROOT/pi\" \"$FIXTURES_ROOT/ws\" \"$FIXTURES_ROOT/db\" && printf '{\"providers\":{\"fixture\":{\"baseUrl\":\"%s\",\"api\":\"openai-completions\",\"apiKey\":\"fixture-local-only\",\"models\":[{\"id\":\"fixture-1\"}]}}}' \"$FIXTURE_MODEL_URL\" > \"$FIXTURES_ROOT/pi/models.json\"",
+    "prepare": "mkdir -p \"$FIXTURES_ROOT/pi\" \"$FIXTURES_ROOT/ws\" \"$FIXTURES_ROOT/db\" && printf '{\"providers\":{\"fixture\":{\"baseUrl\":\"%s\",\"api\":\"openai-completions\",\"apiKey\":\"fixture-local-only\",\"models\":[{\"id\":\"fixture-1\"},{\"id\":\"fixture-2\"}]}}}' \"$FIXTURE_MODEL_URL\" > \"$FIXTURES_ROOT/pi/models.json\"",
     "start": "REPO=\"$(cd ../.. && pwd)\" && cd \"$FIXTURES_ROOT/ws\" && PI_CODING_AGENT_DIR=\"$FIXTURES_ROOT/pi\" VIBES_HOST=127.0.0.1 VIBES_PORT=$FIXTURES_PORT VIBES_DB_PATH=\"$FIXTURES_ROOT/db/vibes.db\" VIBES_WORKSPACE=\"$FIXTURES_ROOT/ws\" VIBES_DEFAULT_AGENT=pi VIBES_PI_ENABLED=true VIBES_PI_AGENT=\"pi --model fixture/fixture-1\" exec \"$REPO/vibes\""
   },
   "readiness": {
