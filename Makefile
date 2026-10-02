@@ -1,4 +1,4 @@
-.PHONY: help install lint lint-frontend typecheck-frontend test-frontend format test race coverage fuzz check serve dev frontend frontend-fast bundle clean clean-all build build-go build-all build-linux-amd64 build-linux-arm64 build-darwin-arm64 push test-acp e2e e2e-setup e2e-teardown
+.PHONY: help install lint lint-frontend typecheck-frontend test-frontend format test race coverage fuzz check serve dev frontend frontend-fast bundle clean clean-all build build-go build-all build-linux-amd64 build-linux-arm64 build-darwin-arm64 push test-acp fixtures-vibes e2e e2e-setup e2e-teardown
 
 BINARY = vibes
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -84,6 +84,9 @@ fuzz: ## Run all fuzz tests briefly (override with FUZZTIME=10s)
 
 test-acp: ## Run ACP integration test (spawns copilot/codex/claude/pi agents)
 	go run cmd/acp-test/main.go
+
+fixtures-vibes: build ## Run the shared Classic compliance suite
+	$(MAKE) -C references/fixtures-vibes deps compliance PROFILE=$(CURDIR)/tests/fixtures-vibes/profile.json
 
 e2e-setup: build ## Start vibes for E2E testing
 	@echo "Starting vibes for E2E tests..."

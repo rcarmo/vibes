@@ -1,0 +1,30 @@
+{
+  "runtime": "vibes-go",
+  "fixturesVibes": "v0.1.0-rc.6",
+  "skips": [
+    {
+      "id": "@ux-shared-028",
+      "reason": "capability-absent",
+      "capability": "@cap-svg-render",
+      "detail": "The retained Go runtime has no isolated sanitised fenced-SVG renderer; the shared suite therefore cannot exercise its SVG safety path."
+    },
+    {
+      "id": "@ux-shared-031",
+      "reason": "capability-absent",
+      "capability": "@cap-svg-render",
+      "detail": "The retained Go runtime has no isolated safe-SVG image preview surface or title-derived accessible image label."
+    },
+    {
+      "id": "@ux-chat-lifecycle-004",
+      "reason": "known-defect",
+      "detail": "The retained Go runtime does not render the deterministic fixture-model Markdown reply as a persisted agent post after reload in any shared browser project.",
+      "issue": "https://github.com/rcarmo/vibes/issues/16"
+    },
+    {
+      "id": "@ux-original-016",
+      "reason": "known-defect",
+      "detail": "The retained Go runtime does not reach the fixture-model gated active-turn boundary required for queued FIFO delivery in any shared browser project.",
+      "issue": "https://github.com/rcarmo/vibes/issues/17"
+    }
+  ]
+}
