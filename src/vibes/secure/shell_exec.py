@@ -41,7 +41,7 @@ async def run_shell(command: str, keychain, environment, shell_path: str | None 
 
 
 async def run_prepared(plan: dict, shell_path=None, platform=None, cwd=None,
-                       timeout: int = DEFAULT_TIMEOUT) -> dict:
+                       timeout: int = DEFAULT_TIMEOUT, on_output=None) -> dict:
     """Execute a private preparation result without copying it into output or logs."""
     failed = set()
     while True:
@@ -72,6 +72,8 @@ async def run_prepared(plan: dict, shell_path=None, platform=None, cwd=None,
             available = MAX_OUTPUT_BYTES - len(output)
             output.extend(chunk[:available])
             truncated = truncated or len(chunk) > available
+            if on_output is not None:
+                on_output(bytes(output).decode('utf-8', errors='replace'))
         await process.wait()
         if truncated:
             output.extend(b'\n[output truncated at 512 KiB]\n')

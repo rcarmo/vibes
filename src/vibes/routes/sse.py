@@ -30,6 +30,10 @@ _topic_clients: dict[asyncio.Queue, tuple[str, str]] = {}
 _GLOBAL_EVENTS = {'workspace_update', 'ui_theme', 'sessions_changed', 'server_restart'}
 
 
+def has_classic_subscription(session_id):
+    return any(_session_clients.get(queue) == session_id for queue in _classic_clients)
+
+
 def _requested_session(query):
     session_id, chat_jid = query.get('session_id'), query.get('chat_jid')
     if chat_jid is not None:
@@ -121,11 +125,23 @@ async def _classic_event(event_type, data, session_id):
             legacy_data['thread_id'] = message['reply_to_id']
         result = {**message, 'chat_jid': 'gi:' + session_id, 'timestamp': message['created_at'],
                   'data': legacy_data}
+        if event_type == 'agent_response':
+            # Recover the persisted execution occurrence, not a caller-supplied ID.
+            turn_id = persisted['data'].get('turn_id')
+            if isinstance(turn_id, str) and turn_id:
+                result['turn_id'] = turn_id
     elif event_type == 'agent_status':
         # Legacy type/title events lack Classic lifecycle status. Preserve type
         # detail while binding all UI control identity to the scoped envelope.
         kind = data.get('type')
         result['status'] = 'idle' if kind in {'done', 'error'} else 'cancelling' if kind == 'cancelled' else 'running'
+        if kind in {'thinking', 'working', 'message_chunk'}:
+            result['title'] = 'Writing response'
+        if kind in {'tool_call', 'tool_status', 'tool_output'} and isinstance(data.get('tool_call_id'), str):
+            result['tool'] = {'id': data['tool_call_id'], 'name': data.get('tool_name', data.get('title', 'Tool')),
+                'state': data.get('status', 'running'), 'started_at': data.get('started_at'),
+                'output_preview': data.get('output', data.get('content', '')),
+                'output_total_lines': len(str(data.get('output', data.get('content', ''))).splitlines())}
     elif event_type in {'agent_draft', 'agent_thought'}:
         field = 'draft' if event_type == 'agent_draft' else 'thought'
         from . import agents

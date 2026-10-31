@@ -1154,8 +1154,9 @@ async def send_message_multimodal(content: str, thread_id: Optional[int] = None,
                             event.get("args") or event.get("arguments"),
                         )
                         await status_callback({
-                            "type": "tool_call",
-                            "title": title,
+                            "type": "tool_call", "title": title,
+                            "tool_call_id": event.get('toolCallId'),
+                            "tool_name": event.get('toolName', 'Tool'), "status": 'running',
                         })
                     continue
 
@@ -1167,10 +1168,14 @@ async def send_message_multimodal(content: str, thread_id: Optional[int] = None,
                             event.get("toolName", "Tool"),
                             event.get("args") or event.get("arguments"),
                         )
+                        partial = event.get('partialResult') or {}
+                        blocks = partial.get('content', []) if isinstance(partial, dict) else []
+                        output = '\n'.join(block.get('text', '') for block in blocks
+                                           if isinstance(block, dict) and block.get('type') == 'text')
                         await status_callback({
-                            "type": "tool_status",
-                            "title": title,
-                            "status": status_text,
+                            'type': 'tool_output', 'title': title, 'status': 'running',
+                            'tool_call_id': event.get('toolCallId'), 'tool_name': event.get('toolName', 'Tool'),
+                            'content': output, 'replace_output': True, 'native_status': status_text,
                         })
                     continue
 
@@ -1185,11 +1190,18 @@ async def send_message_multimodal(content: str, thread_id: Optional[int] = None,
                         )
                         if tool_call_id:
                             tool_titles.pop(tool_call_id, None)
-                        await status_callback({
-                            "type": "tool_status",
-                            "title": title,
-                            "status": status_text,
-                        })
+                        result = event.get('result') or {}
+                        blocks = result.get('content', []) if isinstance(result, dict) else []
+                        output = '\n'.join(block.get('text', '') for block in blocks
+                                           if isinstance(block, dict) and block.get('type') == 'text')
+                        state = 'failed' if event.get('isError') else 'completed'
+                        if output:
+                            await status_callback({'type': 'tool_output', 'title': title, 'status': state,
+                                'tool_call_id': tool_call_id, 'tool_name': event.get('toolName', 'Tool'),
+                                'content': output, 'replace_output': True})
+                        await status_callback({'type': 'tool_status', 'title': title, 'status': state,
+                            'tool_call_id': tool_call_id, 'tool_name': event.get('toolName', 'Tool'),
+                            'native_status': status_text})
 
                     _collect_tool_result_blocks(
                         event.get("result"),

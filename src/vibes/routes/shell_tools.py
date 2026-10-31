@@ -34,7 +34,7 @@ async def prepare_shell(request):
         check_owner()
         payload = await request.json()
         execute = request.path.endswith('/shell')
-        allowed = {'command', 'timeout'} if execute else {'command'}
+        allowed = {'command', 'timeout', 'tool_call_id'} if execute else {'command'}
         if (not isinstance(payload, dict) or 'command' not in payload or set(payload) - allowed
                 or not isinstance(payload['command'], str)):
             raise ValueError('Expected shell command string')
@@ -48,8 +48,17 @@ async def prepare_shell(request):
         if execute:
             if os.name == 'nt':
                 raise ValueError('Windows process-tree cancellation is not accepted')
+            call_id = payload.get('tool_call_id')
+            if call_id is not None and (not isinstance(call_id, str) or not call_id or len(call_id) > 256):
+                raise ValueError('Invalid tool occurrence')
+            # One bounded latest snapshot; the owner-check loop publishes it without
+            # unbounded tasks or bypassing Pi's captured turn/session identity.
+            pending_output = [None]
+            def output_changed(text):
+                pending_output[0] = text[-16000:]
             operation = asyncio.create_task(run_prepared(
                 plan, shell_path=shell_path, cwd=Path.cwd().resolve(), timeout=timeout,
+                on_output=output_changed if call_id else None,
             ))
             try:
                 while not operation.done():
@@ -57,6 +66,16 @@ async def prepare_shell(request):
                     check_owner()
                     if request.transport is None or request.transport.is_closing():
                         raise PermissionError('Shell caller disconnected')
+                    if pending_output[0] is not None:
+                        from .sse import broadcast_session_event
+                        from ..tool_output import ToolOutputState
+                        state = ToolOutputState().update({'type': 'tool_output',
+                            'tool_call_id': call_id, 'tool_name': 'bash', 'title': 'Running: bash',
+                            'status': 'running', 'content': pending_output[0], 'replace_output': True})
+                        pending_output[0] = None
+                        await (await get_db()).update_turn_status(owner['turn_id'], state)
+                        await broadcast_session_event('agent_status', {**state, 'turn_id': owner['turn_id'],
+                            'thread_id': owner['thread_id'], 'agent_id': owner['agent_id']}, owner['session_id'])
                 return web.json_response(await operation, headers=headers)
             finally:
                 if not operation.done():

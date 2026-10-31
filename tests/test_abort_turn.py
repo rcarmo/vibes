@@ -122,11 +122,10 @@ async def test_acp_abort_owns_exact_request_and_session():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('mode', ['pi', 'acp'])
-@pytest.mark.parametrize('cancelled', [True, False])
-async def test_followup_dispatch_requires_successful_turn(db, monkeypatch, mode, cancelled):
+@pytest.mark.parametrize('cancel_reason', [None, 'abort', 'timeout'])
+async def test_followup_dispatch_runs_after_settle_or_explicit_stop(db, monkeypatch, mode, cancel_reason):
     from vibes import agent_attachments
     monkeypatch.setattr(agent_attachments, 'referenced_media', AsyncMock(return_value=[]))
-    from vibes import followups
     import importlib
     agents = importlib.import_module('vibes.routes.agents')
     monkeypatch.setattr(agents, 'get_db', AsyncMock(return_value=db))
@@ -135,7 +134,7 @@ async def test_followup_dispatch_requires_successful_turn(db, monkeypatch, mode,
     store = FollowupStore(db)
     item = await store.enqueue(thread_id=root, agent_id='default', message_id=root, content='keep queued')
     async def dispatch(*args, **kwargs):
-        return {'text': 'response', 'content': [], 'cancelled': cancelled, 'cancel_reason': 'abort' if cancelled else None}
+        return {'text': 'response', 'content': [], 'cancelled': cancel_reason is not None, 'cancel_reason': cancel_reason}
     monkeypatch.setattr(agents, '_dispatch_pi_thread' if mode == 'pi' else '_dispatch_acp_thread', dispatch)
     monkeypatch.setattr(agents, '_resolve_agent_mode', lambda _: mode)
     monkeypatch.setattr(agents, 'broadcast_event', AsyncMock())
@@ -144,7 +143,7 @@ async def test_followup_dispatch_requires_successful_turn(db, monkeypatch, mode,
     await agents.process_agent_response(root, 'abort', 'default')
     rows = await store.list(thread_id=root, agent_id='default')
     assert [row['row_id'] for row in rows] == [item['row_id']]
-    if cancelled:
+    if cancel_reason == 'timeout':
         assert rows[0]['state'] == 'pending'
         enqueue.assert_not_called()
     else:
@@ -162,7 +161,7 @@ async def test_followup_dispatch_requires_successful_turn(db, monkeypatch, mode,
 @pytest.mark.parametrize('steer', [True, False])
 async def test_followup_admission_failure_restores_same_item(db, monkeypatch, raises, steer):
     import importlib
-    from vibes import followups, agent_attachments
+    from vibes import agent_attachments
     agents = importlib.import_module('vibes.routes.agents')
     monkeypatch.setattr(agents, 'get_db', AsyncMock(return_value=db))
     monkeypatch.setattr(agent_attachments, 'referenced_media', AsyncMock(return_value=[]))
@@ -209,7 +208,6 @@ async def test_action_root_guard_uses_real_database_identity(db, monkeypatch):
 @pytest.mark.parametrize('mode', ['pi', 'acp'])
 async def test_followup_worker_admission_preserves_source_attachments(mode, db, monkeypatch):
     monkeypatch.setattr('vibes.agent_attachments.referenced_media', AsyncMock(return_value=[]))
-    from vibes import followups
     from unittest.mock import Mock
     monkeypatch.setattr(agents, 'get_db', AsyncMock(return_value=db))
     root = await db.create_interaction({'type': 'user', 'content': 'run', 'session_id': 'default'})
@@ -240,7 +238,6 @@ async def test_followup_worker_admission_preserves_source_attachments(mode, db, 
 @pytest.mark.parametrize('steer', [False, True])
 async def test_followup_source_rejection_preserves_queue_before_admission(mode, failure, steer, db, monkeypatch):
     from unittest.mock import Mock
-    from vibes import followups
     monkeypatch.setattr(agents, 'get_db', AsyncMock(return_value=db))
     monkeypatch.setattr('vibes.agent_attachments.referenced_media', AsyncMock(return_value=[]))
     root = await db.create_interaction({'type': 'user', 'content': 'run', 'session_id': 'default'})
@@ -283,7 +280,6 @@ async def test_followup_source_rejection_preserves_queue_before_admission(mode, 
 @pytest.mark.parametrize('cancel', [False, True])
 async def test_consumed_notification_failure_does_not_restore_admitted_followup(mode, cancel, db, monkeypatch):
     from unittest.mock import Mock
-    from vibes import followups
     monkeypatch.setattr(agents, 'get_db', AsyncMock(return_value=db))
     monkeypatch.setattr('vibes.agent_attachments.referenced_media', AsyncMock(return_value=[]))
     root = await db.create_interaction({'type': 'user', 'content': 'run', 'session_id': 'default'})

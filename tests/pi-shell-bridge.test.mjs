@@ -39,12 +39,12 @@ test('Pi bash routes command and optional timeout through the scoped Python runn
     const tool = bashTool();
     const result = await tool.execute('one', { command: 'echo expected', timeout: null }, signal);
     expect(calls[0].path).toBe('/internal/agent-tools/shell');
-    expect(calls[0].body).toEqual({ command: 'echo expected' });
+    expect(calls[0].body).toEqual({ command: 'echo expected', tool_call_id: 'one' });
     expect(calls[0].options.signal).toBe(signal);
     expect(result).toEqual({ content: [{ type: 'text', text: 'expected output' }], details: { exit_code: 0 }, isError: false });
     expect(JSON.stringify(result)).not.toContain('private');
     await tool.execute('two', { command: 'false', timeout: 12 }, signal);
-    expect(calls[1].body).toEqual({ command: 'false', timeout: 12 });
+    expect(calls[1].body).toEqual({ command: 'false', tool_call_id: 'two', timeout: 12 });
   });
 });
 

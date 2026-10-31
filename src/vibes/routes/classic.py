@@ -286,6 +286,15 @@ async def activity(request):
     result = {'status': status, 'session_id': session_id, 'source_session_id': session_id,
               'turn_id': turn['turn_id'], 'thread_id': turn['thread_id'], 'agent_id': 'default',
               'started_at': turn['started_at']}
+    if isinstance(last.get('tool_call_id'), str) and last.get('type') in {'tool_call', 'tool_status', 'tool_output'}:
+        output = last.get('output', last.get('content', ''))
+        if not isinstance(output, str):
+            output = ''
+        name = last.get('tool_name', 'Tool')
+        result['tool'] = {'id': last['tool_call_id'], 'name': name if isinstance(name, str) else 'Tool',
+            'state': last.get('status') if last.get('status') in {'running', 'completed', 'failed'} else 'running',
+            'started_at': last.get('started_at', turn['started_at']),
+            'output_preview': output[-16000:], 'output_total_lines': len(output.splitlines())}
     if last.get('type') == 'retry_wait':
         result['type'] = 'retry_wait'
         # Retry counters/delays are numeric metadata, never arbitrary error text.

@@ -27,7 +27,7 @@ class ToolOutputState:
                 'total_tokens': task.get('total_tokens'), 'total_tool_calls': task.get('total_tool_calls')})
             if clean is not None and call_id == f"native-task:{clean['task_id']}":
                 state['native_task'] = {**state.get('native_task', {}), **clean}
-        for field in ('title', 'status'):
+        for field in ('title', 'status', 'tool_name'):
             value = event.get(field)
             if isinstance(value, str):
                 state[field] = value[:256]

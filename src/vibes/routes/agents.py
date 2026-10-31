@@ -128,6 +128,11 @@ def _update_turn_preview(turn_id: str, *, draft: str | None = None, thought: str
         preview["thought"] = thought
 
 
+def _classic_preview_requested(session_id: str) -> bool:
+    from .sse import has_classic_subscription
+    return has_classic_subscription(session_id)
+
+
 def _is_panel_expanded(turn_id: str, panel: str) -> bool:
     preview = _turn_previews.get(turn_id)
     if preview is None:
@@ -906,19 +911,19 @@ async def _process_agent_response_locked(thread_id: int, content: str, agent_id:
     async def _persist_and_broadcast_status(status_data: dict) -> None:
         """Broadcast an agent_status event and persist it for polling."""
         status_data = tool_output_state.update(status_data)
-        await broadcast_event("agent_status", {
-            "thread_id": thread_id,
-                "session_id": chat_session_id,
-            "agent_id": agent_id,
-            "turn_id": turn_id,
-            **status_data,
-            **agent_profile,
-        })
         try:
             db = await get_db()
             await db.update_turn_status(turn_id, status_data)
         except Exception:
             pass
+        await broadcast_event("agent_status", {
+            "thread_id": thread_id,
+            "session_id": chat_session_id,
+            "agent_id": agent_id,
+            "turn_id": turn_id,
+            **status_data,
+            **agent_profile,
+        })
 
     attachment_context = {'mode': _resolve_agent_mode(agent_id), 'agent_id': agent_id,
                           'session_id': chat_session_id, 'thread_id': thread_id, 'turn_id': turn_id, 'receipts': {}}
@@ -969,7 +974,7 @@ async def _process_agent_response_locked(thread_id: int, content: str, agent_id:
                         "reset": delta_reset,
                         **agent_profile,
                     }
-                    if _is_panel_expanded(turn_id, "draft") and delta_text:
+                    if (_is_panel_expanded(turn_id, "draft") or _classic_preview_requested(chat_session_id)) and delta_text:
                         await broadcast_event("agent_draft_delta", delta_payload)
                 return
             if status.get("type") == "thought_chunk":
@@ -996,7 +1001,7 @@ async def _process_agent_response_locked(thread_id: int, content: str, agent_id:
                 else:
                     delta_text = text
                     delta_reset = mode == "replace"
-                if _is_panel_expanded(turn_id, "thought") and (delta_text or delta_reset):
+                if (_is_panel_expanded(turn_id, "thought") or _classic_preview_requested(chat_session_id)) and (delta_text or delta_reset):
                     await broadcast_event("agent_thought_delta", {
                         "thread_id": thread_id,
                 "session_id": chat_session_id,
@@ -1089,6 +1094,7 @@ async def _process_agent_response_locked(thread_id: int, content: str, agent_id:
                 "agent_id": agent_id,
                 "thread_id": thread_id,
                 "session_id": chat_session_id,
+                "turn_id": turn_id,
                 "media_ids": media_ids,
             }
 
@@ -1115,7 +1121,7 @@ async def _process_agent_response_locked(thread_id: int, content: str, agent_id:
         await _persist_and_broadcast_status({"type": "done"})
         turn_completed = True
         
-        dispatch_next = not response.get('cancelled')
+        dispatch_next = not response.get('cancelled') or response.get('cancel_reason') == 'abort'
         from ..followup_store import FollowupStore
         followup_store = FollowupStore(db)
         next_followup = None if not dispatch_next or agent_mode == 'copilot-ffi' else await followup_store.claim(thread_id, agent_id)

@@ -11,7 +11,7 @@ export default function (pi: ExtensionAPI) {
       const base = process.env.VIBES_PI_TOOLS_URL;
       const token = process.env.VIBES_ATTACHMENT_TOKEN;
       if (!base || !token) throw new Error('Vibes shell bridge is not configured');
-      const body: { command: string; timeout?: number } = { command: params.command };
+      const body: { command: string; tool_call_id: string; timeout?: number } = { command: params.command, tool_call_id: toolCallId };
       if (params.timeout != null) body.timeout = params.timeout;
       const response = await fetch(new URL('/internal/agent-tools/shell', base), {
         method: 'POST', signal,
