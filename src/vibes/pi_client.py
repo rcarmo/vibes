@@ -35,6 +35,7 @@ class _PiState:
         self.agent_lock = asyncio.Lock()
         self.request_lock = asyncio.Lock()
         self.current_request_task: asyncio.Task | None = None
+        self.model_inspecting = False
         self.active_turn_id: str | None = None
         self.model_observation = None
         self.model_token = None
@@ -348,24 +349,32 @@ def _observe_model(response):
 
 @_runtimes.scoped
 async def inspect_classic_model(chat_id='default'):
-    """One authoritative state/catalogue observation under stream ownership."""
-    if _state.request_lock.locked() or not is_pi_running():
+    """Acquire idle native state/catalogue without sending a model prompt."""
+    if _state.request_lock.locked():
         return None
     async with _state.request_lock:
-        await _select_idle_chat(chat_id)
-        state = await send_rpc_command({'type': 'get_state'}, timeout=2.0)
-        token = _observe_model(state)
-        if token is None:
-            return None
-        models = await send_rpc_command({'type': 'get_available_models'}, timeout=2.0)
-        if not _model_rpc_data(models):
-            return None
+        _state.model_inspecting = True
         try:
-            levels = await send_rpc_command({'type': 'get_available_thinking_levels'}, timeout=2.0)
-        except (RuntimeError, asyncio.TimeoutError):
-            levels = None
-        return {'state': state['data'], 'models': _model_rpc_list(models, 'models', 500),
-                'thinking_levels': _model_rpc_list(levels, 'levels', 16), 'thinking_token': token}
+            if not is_pi_running():
+                await start_pi_agent()
+            if not is_pi_running():
+                return None
+            await _select_idle_chat(chat_id)
+            state = await send_rpc_command({'type': 'get_state'}, timeout=2.0)
+            token = _observe_model(state)
+            if token is None:
+                return None
+            models = await send_rpc_command({'type': 'get_available_models'}, timeout=2.0)
+            if not _model_rpc_data(models):
+                return None
+            try:
+                levels = await send_rpc_command({'type': 'get_available_thinking_levels'}, timeout=2.0)
+            except (RuntimeError, asyncio.TimeoutError):
+                levels = None
+            return {'state': state['data'], 'models': _model_rpc_list(models, 'models', 500),
+                    'thinking_levels': _model_rpc_list(levels, 'levels', 16), 'thinking_token': token}
+        finally:
+            _state.model_inspecting = False
 
 
 @_runtimes.scoped
@@ -1027,6 +1036,7 @@ async def send_message_multimodal(content: str, thread_id: Optional[int] = None,
             draft_text = ""
             thought_text = ""
             final_message = None
+            completed_messages = []
             saw_turn_end = False
             finalized_from_collected = False
             agent_messages: list[dict] = []
@@ -1242,6 +1252,8 @@ async def send_message_multimodal(content: str, thread_id: Optional[int] = None,
                     candidate = event.get("message")
                     if isinstance(candidate, dict):
                         final_message = candidate
+                        if candidate.get('role') == 'assistant' and candidate.get('stopReason') in {'stop', 'length'}:
+                            completed_messages.append(candidate)
                         if not draft_text:
                             draft_text = _extract_text_from_pi_message(candidate)
                     continue
@@ -1256,7 +1268,7 @@ async def send_message_multimodal(content: str, thread_id: Optional[int] = None,
                             if _message_content_score(msg) > _message_content_score(best_assistant):
                                 best_assistant = msg
 
-                    final_message = best_assistant
+                    final_message = completed_messages[-1] if completed_messages else best_assistant
                     if final_message and not draft_text:
                         draft_text = _extract_text_from_pi_message(final_message)
 
@@ -1312,6 +1324,11 @@ async def send_message_multimodal(content: str, thread_id: Optional[int] = None,
             return {
                 "text": text,
                 "content": content_blocks,
+                "prior_responses": [
+                    {'text': _extract_text_from_pi_message(message),
+                     'content': _blocks_from_pi_content(message.get('content'))}
+                    for message in completed_messages[:-1]
+                ] if len(completed_messages) > 1 else [],
                 "cancelled": False,
             }
 

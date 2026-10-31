@@ -53,5 +53,8 @@
   "tools": {
     "openFile": "open_file"
   },
+  "commands": {
+    "selectModel": "/model fixture/{model}"
+  },
   "skips": "skips.json"
 }

@@ -1054,6 +1054,14 @@ async def _process_agent_response_locked(thread_id: int, content: str, agent_id:
 
         # Process content blocks - store images/files in media table
         db = await get_db()
+        # Steering can settle multiple assistant turns before native agent_end.
+        for prior in response.get('prior_responses', []):
+            if not isinstance(prior, dict) or not _has_meaningful_response(prior.get('text', ''), prior.get('content', []), []):
+                continue
+            prior_id = await db.create_interaction({'type': 'agent_response', 'content': prior.get('text', ''),
+                'content_blocks': prior.get('content', []), 'agent_id': agent_id, 'thread_id': thread_id,
+                'session_id': chat_session_id, 'turn_id': turn_id, 'media_ids': []})
+            await broadcast_event('agent_response', {**await db.get_interaction(prior_id), **agent_profile})
         media_ids = []
         content_blocks = response.get("content", [])
         text_content = response.get("text", "") or _extract_text_from_blocks(content_blocks)
@@ -1480,7 +1488,7 @@ async def _send_message(request, data, *, send_receipt=None):
         if not session or session['archived']:
             return web.json_response({'error': 'Session unavailable'}, status=404)
         parsed = parse_command(data['content'])
-        if data['content'].lstrip().startswith('/') and not compact_action and (not parsed or parsed.name not in {'theme', 'tint'}):
+        if data['content'].lstrip().startswith('/') and not compact_action and (not parsed or parsed.name not in {'theme', 'tint', 'model', 'models'}):
             return web.json_response({'error': 'Session-specific commands are not enabled yet'}, status=409)
     if thread_id:
         parent = await db.get_interaction(thread_id)
@@ -1519,7 +1527,29 @@ async def _send_message(request, data, *, send_receipt=None):
     command = None if compact_action else parse_command(data["content"])
     if command:
         agent_mode = _resolve_agent_mode(agent_id)
-        result = await execute_command(command, agent_mode)
+        if command.name in {'model', 'models'} and agent_mode == 'pi':
+            from .classic_model import inspect
+            from .. import pi_client
+            from ..slash_commands import SlashCommandResult
+            observed = await inspect(session_id)
+            model = command.args.strip() if command.args else ''
+            if not observed['available']:
+                return web.json_response({'error': 'Model controls unavailable'}, status=409)
+            if model:
+                if model not in {choice['id'] for choice in observed['model_options']}:
+                    return web.json_response({'error': f'Unknown model: {model}'}, status=400)
+                provider, model_id = model.split('/', 1)
+                try:
+                    state = await pi_client.change_chat_model(session_id, provider=provider, model_id=model_id)
+                    readback = state['data']['model']
+                    if (readback.get('provider'), readback.get('id')) != (provider, model_id):
+                        raise RuntimeError('Unconfirmed model readback')
+                except (ValueError, RuntimeError, asyncio.TimeoutError):
+                    return web.json_response({'error': 'Model change unconfirmed; inspect before retrying'}, status=409)
+            current = model or observed['current']
+            result = SlashCommandResult(handled=True, status='ok', message=f'Model: {current}', model_label=current)
+        else:
+            result = await execute_command(command, agent_mode)
         if result.handled:
             # Built-in command — post result as agent response
             agent_response = {
@@ -1543,7 +1573,8 @@ async def _send_message(request, data, *, send_receipt=None):
                     model_event["thinking_level"] = result.thinking_level
                 if result.supports_thinking is not None:
                     model_event["supports_thinking"] = result.supports_thinking
-                await broadcast_event("model_changed", model_event)
+                from .sse import broadcast_session_event
+                await broadcast_session_event('model_changed', {**model_event, 'session_id': session_id}, session_id)
             cmd_response = {"status": result.status, "message": result.message}
             if result.model_label is not None:
                 cmd_response["model_label"] = result.model_label
@@ -1564,6 +1595,10 @@ async def _send_message(request, data, *, send_receipt=None):
     # queue merely because this chat's control API briefly owns the lane lock.
     if agent_mode == 'copilot-ffi':
         busy = session_id in _ffi_tasks
+    elif agent_mode == 'pi':
+        from .. import pi_client
+        if pi_client._state.model_inspecting:
+            busy = _ffi_lock(_chat_dispatch_locks, session_id).locked()
     submit_mode = requested_mode or "auto"
     active_turn = await _get_active_turn_for_agent(agent_id, session_id=session_id) if busy else None
     inflight_thread = active_turn.get("thread_id") if active_turn else (_ffi_threads.get(session_id) if agent_mode == 'copilot-ffi' else None)
