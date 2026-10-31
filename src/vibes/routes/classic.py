@@ -225,7 +225,9 @@ async def compaction(request):
     if not session:
         return _response({'error': 'Session not found'}, 404)
     from ..compaction import KEY, CompactionError
-    manager = request.app[KEY]
+    mode = agents._resolve_agent_mode('default')
+    from ..pi_compaction import KEY as PI_KEY
+    manager = request.app[PI_KEY] if mode == 'pi' else request.app[KEY]
     if request.method == 'POST':
         try:
             data = await request.json()
@@ -234,9 +236,10 @@ async def compaction(request):
                 raise ValueError('A captured compaction token is required')
         except (ValueError, TypeError) as exc:
             return _response({'error': str(exc)}, 400)
-        if session['archived'] or agents._resolve_agent_mode('default') != 'copilot-ffi':
+        if session['archived'] or mode not in {'pi', 'copilot-ffi'}:
             return _response({'error': 'Canonical compaction is unavailable; no work was started'}, 409)
-        task = asyncio.create_task(manager.admit(await get_db(), agents.copilot_backend, session_id, data['token']))
+        task = asyncio.create_task(manager.admit(await get_db(), session_id, data['token']) if mode == 'pi'
+                                   else manager.admit(await get_db(), agents.copilot_backend, session_id, data['token']))
         try:
             return _response(await asyncio.shield(task), 202)
         except asyncio.CancelledError:
@@ -247,9 +250,11 @@ async def compaction(request):
             raise
         except (CompactionError, RuntimeError, ValueError):
             return _response({'error': 'Compaction capability stale or unavailable; inspect state before retrying'}, 409)
-    if session['archived'] or agents._resolve_agent_mode('default') != 'copilot-ffi':
+    if session['archived'] or mode not in {'pi', 'copilot-ffi'}:
         return _response({'session_id': session_id, 'available': False, 'token': None,
                           'reason': 'session-archived' if session['archived'] else 'backend-unavailable'})
+    if mode == 'pi':
+        return _response(await manager.capability(await get_db(), session_id))
     return _response(await manager.capability(await get_db(), agents.copilot_backend, session_id))
 
 
@@ -261,7 +266,8 @@ async def activity(request):
     if not session or session['archived']:
         return _response({'error': 'Session unavailable'}, 404)
     from ..compaction import KEY
-    compacting = await request.app[KEY].activity(db, session_id)
+    from ..pi_compaction import KEY as PI_KEY
+    compacting = await (request.app[PI_KEY] if agents._resolve_agent_mode('default') == 'pi' else request.app[KEY]).activity(db, session_id)
     if compacting:
         return _response(compacting)
     owned = []
@@ -317,7 +323,11 @@ async def cancel_activity(request):
     from ..compaction import KEY, CompactionError
     if payload['turn_id'].startswith('compact-'):
         try:
-            result = await request.app[KEY].cancel(await get_db(), agents.copilot_backend, session_id, payload['turn_id'])
+            from ..pi_compaction import KEY as PI_KEY
+            if agents._resolve_agent_mode('default') == 'pi':
+                result = await request.app[PI_KEY].cancel(await get_db(), session_id, payload['turn_id'])
+            else:
+                result = await request.app[KEY].cancel(await get_db(), agents.copilot_backend, session_id, payload['turn_id'])
             return _response(result, 202)
         except (CompactionError, RuntimeError, TimeoutError):
             return _response({'error': 'Compaction cancellation unconfirmed; inspect activity'}, 409)
@@ -329,8 +339,12 @@ async def cancel_activity(request):
 def setup_routes(app):
     from ..compaction import KEY, Compactions
     app[KEY] = Compactions()
+    from ..pi_compaction import KEY as PI_KEY, PiCompactions
+    app[PI_KEY] = PiCompactions()
 
     async def close_compactions(application):
+        if application[PI_KEY].tasks or application[PI_KEY].admissions:
+            await application[PI_KEY].close(await get_db())
         application[KEY].closing = True
         if application[KEY].tasks or application[KEY].admissions:
             await application[KEY].close(await get_db(), agents.copilot_backend)

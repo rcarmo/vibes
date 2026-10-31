@@ -45,13 +45,37 @@ async def inspect(session_id, observed=None):
                 continue
             seen.add(identity)
             choices.append({'id': '/'.join(identity), 'provider': model['provider'],
-                            'label': model.get('name', model['id']), 'context_window': model.get('contextWindow')})
+                            'label': model.get('name', model['id']), 'context_window': model.get('contextWindow'),
+                            'contextWindow': model.get('contextWindow')})
     levels = observed.get('thinking_levels', [])
     levels = list(dict.fromkeys(value for value in levels[:16] if valid_text(value))) if isinstance(levels, list) else []
     thinking = state.get('thinkingLevel')
     thinking = thinking if valid_text(thinking) else None
     configurable = bool(current.get('reasoning') and levels)
-    return {'session_id': session_id, 'available': True, 'models': choices, 'model_options': choices,
+    usage = observed.get('context_usage')
+    context_usage = None
+    if isinstance(usage, dict) and type(usage.get('contextWindow')) is int and usage['contextWindow'] > 0:
+        tokens = usage.get('tokens')
+        if type(tokens) is int and tokens >= 0:
+            context_usage = {'tokens': tokens, 'contextWindow': usage['contextWindow'],
+                             'percent': tokens / usage['contextWindow'] * 100, 'source': 'provider_request'}
+        elif tokens is None:
+            context_usage = {'tokens': None, 'contextWindow': usage['contextWindow'],
+                             'percent': None, 'source': 'unavailable'}
+            database = await get_db()
+            async with database._connection.execute(
+                "SELECT state,result FROM compaction_operations WHERE session_id=? ORDER BY rowid DESC LIMIT 1", (session_id,)
+            ) as cursor:
+                compacted = await cursor.fetchone()
+            if compacted and compacted['state'] == 'completed':
+                import json
+                native_result = json.loads(compacted['result'] or '{}')
+                estimate = native_result.get('estimatedTokensAfter')
+                if (type(estimate) is int and estimate >= 0
+                        and native_result.get('native_session_file') == state.get('sessionFile')):
+                    context_usage = {'tokens': estimate, 'contextWindow': usage['contextWindow'],
+                                     'percent': estimate / usage['contextWindow'] * 100, 'source': 'estimate'}
+    return {'session_id': session_id, 'available': True, 'context_usage': context_usage, 'models': choices, 'model_options': choices,
             'provider_options': sorted({entry['provider'] for entry in choices}),
             'current': current['provider'] + '/' + current['id'], 'thinking_level': thinking,
             'supports_thinking': configurable, 'thinking_token': observed.get('thinking_token'),
@@ -74,7 +98,14 @@ async def model(request):
         return response({'error': 'Canonical model changes are unavailable for this lane', 'code': reason}, 409)
     if request.method == 'GET':
         try:
-            return response(await inspect(session_id))
+            result = await inspect(session_id)
+            if mode == 'pi' and not result['available']:
+                from ..pi_compaction import KEY as PI_KEY
+                if PI_KEY in request.app:
+                    activity = await request.app[PI_KEY].activity(await get_db(), session_id)
+                    if activity and activity['compaction']['active']:
+                        result['context_usage'] = {'tokens': None, 'contextWindow': None, 'percent': None, 'source': 'unavailable'}
+            return response(result)
         except (ValueError, RuntimeError, TimeoutError):
             return response(unavailable(session_id))
     try:

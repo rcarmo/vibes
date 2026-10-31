@@ -897,6 +897,7 @@ async def test_compact_action_validates_capability_before_dispatch(advertised, b
     req = make_mocked_request('POST', '/agent/default/message', match_info={'agent_id': 'default'})
     req.json = AsyncMock(return_value={'content': '/untrusted', 'intent': 'compact', 'session_id': 'default'})
     db = AsyncMock()
+    db.compaction_blocked.return_value = False
     db.create_interaction.return_value = 1
     db.get_interaction.return_value = {'id': 1, 'data': {'content': '/compact'}}
     with patch.object(agents_mod, 'get_db', return_value=db), \

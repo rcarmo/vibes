@@ -1465,6 +1465,9 @@ async def _send_message(request, data, *, send_receipt=None):
     session_id = data.get('session_id', 'default')
     if not isinstance(session_id, str) or not session_id:
         return web.json_response({'error': 'Invalid session_id'}, status=400)
+    blocked = getattr(db, 'compaction_blocked', None)
+    if blocked is not None and await blocked(session_id):
+        return web.json_response({'error': 'Compaction active or uncertain; inspect before sending', 'admitted': False}, status=409)
     if _resolve_agent_mode(agent_id) == 'copilot-ffi':
         blocked = getattr(db, 'compaction_blocked', None)
         if blocked is not None and await blocked(session_id):

@@ -371,10 +371,47 @@ async def inspect_classic_model(chat_id='default'):
                 levels = await send_rpc_command({'type': 'get_available_thinking_levels'}, timeout=2.0)
             except (RuntimeError, asyncio.TimeoutError):
                 levels = None
+            stats = await send_rpc_command({'type': 'get_session_stats'}, timeout=2.0)
             return {'state': state['data'], 'models': _model_rpc_list(models, 'models', 500),
-                    'thinking_levels': _model_rpc_list(levels, 'levels', 16), 'thinking_token': token}
+                    'thinking_levels': _model_rpc_list(levels, 'levels', 16), 'thinking_token': token,
+                    'context_usage': _model_rpc_data(stats).get('contextUsage')}
         finally:
             _state.model_inspecting = False
+
+
+async def compact_owned(turn_id, owner, same, abort_requested):
+    """Caller holds this session's request lock through command and abort readback."""
+    if not _state.request_lock.locked() or not same():
+        raise RuntimeError('Compaction ownership unavailable')
+    command_id = 'compact-' + turn_id
+    await _send_command({'id': command_id, 'type': 'compact'})
+    response = None
+    ended = None
+    abort_confirmed = False
+    async with asyncio.timeout(125):
+        while True:
+            event = await _read_event(_state.agent_reader)
+            if not same():
+                raise RuntimeError('Compaction owner changed')
+            if event.get('type') == 'compaction_end' and event.get('reason') == 'manual':
+                ended = event
+            elif event.get('type') == 'response' and event.get('id') == command_id:
+                response = event
+            elif event.get('type') == 'response' and event.get('id') == 'abort-' + turn_id:
+                if event.get('success') is not True:
+                    raise RuntimeError('Abort unconfirmed')
+                abort_confirmed = True
+            if response is None or (abort_requested() and not abort_confirmed):
+                continue
+            if ended and ended.get('aborted') is True and abort_confirmed:
+                return {'aborted': True}
+            if response.get('success') is not True or not isinstance(response.get('data'), dict):
+                raise RuntimeError('Compaction failed or suppressed')
+            data = response['data']
+            if not isinstance(data.get('summary'), str) or not isinstance(data.get('firstKeptEntryId'), str):
+                raise RuntimeError('Compaction readback incomplete')
+            return {key: data[key] for key in ('tokensBefore', 'estimatedTokensAfter')
+                    if type(data.get(key)) is int and data[key] >= 0}
 
 
 @_runtimes.scoped
