@@ -1,4 +1,4 @@
-"""Canonical media requires explicit persisted session ownership."""
+"""Canonical media checks explicit scope or a durable published timeline owner."""
 
 import json
 from aiohttp import web
@@ -6,7 +6,7 @@ from aiohttp import web
 from ..db import get_db
 from ..sessions import SessionStore
 from . import media
-from .classic_messages import integer
+from .classic_messages import integer, visible_sql
 
 
 def response(data, status=200):
@@ -25,6 +25,8 @@ def selector(request):
         if request.query:
             raise ValueError('Session scope comes from the path')
         return path_session
+    if not request.query:
+        return None
     if set(request.query) != {'session_id'} or len(request.query.getall('session_id')) != 1:
         raise ValueError('An explicit session_id is required')
     value = request.query['session_id']
@@ -57,13 +59,30 @@ async def read(request):
     except ValueError as exc:
         return response({'error': str(exc)}, 400)
     db = await get_db()
-    if not await SessionStore(db).get(session_id):
-        return response({'error': 'Session not found'}, 404)
-    # Metadata and bytes share the write lock so a delete/replacement cannot
-    # change ownership between validation and readback.
+    # Metadata, publication proof and bytes share the lock; never derive scope
+    # from a mutable selected chat, request referrer or an unreferenced media ID.
     async with db.transaction():
         saved = await db.get_media(media_id)
         metadata = saved.get('metadata') if saved else None
+        if session_id is None:
+            owner = metadata.get('session_id') if isinstance(metadata, dict) else None
+            if not isinstance(owner, str) or not owner:
+                return response({'error': 'An explicit session_id is required'}, 400)
+            # Classic emits bare media URLs. Only already-published attachments
+            # in this trusted single-user app may use that read-only alias.
+            # Reject missing/hidden references and any conflicting session.
+            async with db._connection.execute(
+                "SELECT DISTINCT COALESCE(json_extract(i.data, '$.session_id'),'default') FROM interactions i JOIN json_each("
+                "CASE WHEN json_type(i.data, '$.media_ids')='array' "
+                "THEN json_extract(i.data, '$.media_ids') ELSE '[]' END) m "
+                "WHERE m.type='integer' AND m.value=? AND " + visible_sql('i.'), (media_id,)
+            ) as cursor:
+                owners = [row[0] for row in await cursor.fetchall()]
+            if owners != [owner]:
+                return response({'error': 'An explicit session_id is required'}, 400)
+            session_id = owner
+        if not await SessionStore(db).get(session_id):
+            return response({'error': 'Session not found'}, 404)
         if not isinstance(metadata, dict) or metadata.get('session_id') != session_id:
             return response({'error': 'Media not found'}, 404)
         kind = request.match_info.get('kind', 'info')

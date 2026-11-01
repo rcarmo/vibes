@@ -1,5 +1,18 @@
 """Bounded per-call output state for live status and reconnect snapshots."""
 import time
+from datetime import datetime, timezone
+
+
+def classic_tool_started_at(value):
+    """Classic requires an ISO timestamp, whereas native tool state uses seconds."""
+    if isinstance(value, str):
+        return value
+    if type(value) not in (int, float):
+        return None
+    try:
+        return datetime.fromtimestamp(value, timezone.utc).isoformat()
+    except (ValueError, OverflowError, OSError):
+        return None
 
 
 class ToolOutputState:

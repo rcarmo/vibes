@@ -2,7 +2,15 @@
 from aiohttp import web
 from ..db import get_db
 from ..plans import PlanStore, PlanConflict
-from .sse import broadcast_event
+from .sse import broadcast_event, broadcast_session_event
+
+
+async def publish_plan(snapshot):
+    await broadcast_event('plan_updated', snapshot)
+    await broadcast_session_event('extension_ui_status', {
+        'key': 'plan.changes', 'chat_jid': 'gi:' + snapshot['session_id'],
+        'session_id': snapshot['session_id'], 'revision': snapshot['revision'],
+    }, snapshot['session_id'])
 
 
 async def classic_plan(request):
@@ -25,8 +33,8 @@ async def classic_plan(request):
             else:
                 raise ValueError('Expected markdown or reset with expected_revision')
             snapshot = await PlanStore(await get_db()).apply(request.match_info['id'], mutation)
-            await broadcast_event('plan_updated', snapshot)
-        return web.json_response({'plan': snapshot}, headers={'Cache-Control': 'no-store'})
+            await publish_plan(snapshot)
+        return web.json_response({**snapshot, 'plan': snapshot}, headers={'Cache-Control': 'no-store'})
     except (ValueError, PlanConflict) as exc:
         status = 409 if isinstance(exc, PlanConflict) else 400
         return web.json_response({'error': str(exc), 'code': 'plan_revision_conflict' if status == 409 else 'invalid_plan_request'}, status=status)
@@ -45,7 +53,7 @@ async def session_plan(request):
             if not isinstance(payload, dict) or set(payload) != {'markdown', 'expected_revision'}:
                 raise ValueError('Expected markdown and expected_revision')
             result = await store.apply(session_id, {'action': 'write', **payload})
-            await broadcast_event('plan_updated', result)
+            await publish_plan(result)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})
     except LookupError as exc:
         return web.json_response({'error': str(exc)}, status=404)
@@ -76,7 +84,7 @@ async def agent_plan(request):
             raise ValueError('Read the Plan first and provide expected_revision to mutate it')
         result = await PlanStore(await get_db()).apply(owner['session_id'], payload, owner_check=check_owner)
         if payload['action'] != 'read':
-            await broadcast_event('plan_updated', result)
+            await publish_plan(result)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})
     except PermissionError as exc:
         return web.json_response({'error': str(exc)}, status=403)

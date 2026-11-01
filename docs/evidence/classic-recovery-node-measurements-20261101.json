@@ -1,0 +1,22 @@
+{
+  "runs": {
+    "recovery-webkit": {
+      "cpu_profiles": 511,
+      "heap_profiles": 482,
+      "own_sampled_cpu_ms": 189.81400000000008,
+      "max_own_cpu_ms": 10.385,
+      "min_sampled_heap_bytes": 16374992,
+      "max_sampled_heap_bytes": 43154184,
+      "max_own_sampled_heap_bytes": 524448
+    },
+    "recovery-phone": {
+      "cpu_profiles": 268,
+      "heap_profiles": 265,
+      "own_sampled_cpu_ms": 84.601,
+      "max_own_cpu_ms": 3.287,
+      "min_sampled_heap_bytes": 16871488,
+      "max_sampled_heap_bytes": 41733824,
+      "max_own_sampled_heap_bytes": 524544
+    }
+  }
+}

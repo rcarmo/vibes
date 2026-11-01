@@ -16,7 +16,12 @@ class FileViewRequests:
         future = asyncio.get_running_loop().create_future()
         self.pending[request_id] = (session_id, future, owner_check)
         try:
-            await publish('workspace_view_request', {'request_id': request_id, 'session_id': session_id, 'path': path})
+            await publish('extension_ui_request', {
+                'kind': 'custom', 'request_id': request_id, 'session_id': session_id,
+                'chat_jid': 'gi:' + session_id,
+                'options': {'action': 'open_workspace_file', 'path': path, 'target': 'tab',
+                            'timeout': int(timeout * 1000)},
+            })
             try:
                 result = await asyncio.wait_for(future, timeout)
             except asyncio.TimeoutError:

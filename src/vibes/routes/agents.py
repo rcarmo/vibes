@@ -1030,6 +1030,9 @@ async def _process_agent_response_locked(thread_id: int, content: str, agent_id:
         else:
             response = await _dispatch_acp_thread(content, thread_id, status_callback)
 
+        if agent_mode == 'pi' and response.get('error'):
+            raise RuntimeError(response['error'])
+
         # If a permission request timed out, stop and explain what happened.
         if response.get("cancelled") and response.get("cancel_reason") != "abort":
             await broadcast_event("agent_request_timeout", {
@@ -1763,6 +1766,12 @@ async def respond_to_agent_request(request: web.Request) -> web.Response:
     except json.JSONDecodeError:
         return web.json_response({"error": "Invalid JSON"}, status=400)
     
+    if not isinstance(data, dict):
+        return web.json_response({'error': 'Expected an object'}, status=400)
+    from .workspace import acknowledge_classic_file_view
+    file_response = await acknowledge_classic_file_view(data)
+    if file_response is not None:
+        return file_response
     request_id = data.get("request_id")
     outcome = data.get("outcome", "denied")
     

@@ -1,0 +1,1006 @@
+{
+  "source": "/workspace/tmp/vibes/runs/compliance/20261031/full/results.json",
+  "startTime": "2026-10-31T22:19:15.308Z",
+  "durationMs": 5758882.22,
+  "baseRevision": "9b140bb",
+  "fixtureRevision": "8f76048862febf91c26f84a293a9761e5f3cca68",
+  "retries": 0,
+  "counts": {
+    "failed": 219,
+    "passed": 726,
+    "not-run": 473,
+    "skipped": 154,
+    "timedOut": 18
+  },
+  "invalidProjects": [
+    "webkit-tablet",
+    "webkit-desktop",
+    "webkit-phone"
+  ],
+  "projects": {
+    "chromium-phone": {
+      "valid": true,
+      "counts": {
+        "failed": 36,
+        "passed": 185,
+        "skipped": 38,
+        "timedOut": 6
+      },
+      "failures": {
+        "value-contract": 17,
+        "count-contract": 7,
+        "element-not-visible": 4,
+        "other": 5,
+        "operation-timeout": 3,
+        "test-timeout": 6
+      }
+    },
+    "chromium-tablet": {
+      "valid": true,
+      "counts": {
+        "failed": 35,
+        "passed": 187,
+        "skipped": 39,
+        "timedOut": 4
+      },
+      "failures": {
+        "value-contract": 17,
+        "count-contract": 7,
+        "element-not-visible": 4,
+        "other": 4,
+        "operation-timeout": 3,
+        "test-timeout": 4
+      }
+    },
+    "chromium-desktop": {
+      "valid": true,
+      "counts": {
+        "failed": 35,
+        "passed": 188,
+        "skipped": 38,
+        "timedOut": 4
+      },
+      "failures": {
+        "value-contract": 17,
+        "count-contract": 7,
+        "element-not-visible": 4,
+        "other": 4,
+        "operation-timeout": 3,
+        "test-timeout": 4
+      }
+    },
+    "webkit-phone": {
+      "valid": false,
+      "counts": {
+        "failed": 33,
+        "passed": 166,
+        "skipped": 39,
+        "timedOut": 4,
+        "not-run": 23
+      },
+      "failures": {
+        "value-contract": 12,
+        "count-contract": 4,
+        "element-not-visible": 3,
+        "other": 5,
+        "operation-timeout": 3,
+        "test-timeout": 4,
+        "harness-module-loading": 6
+      }
+    },
+    "webkit-tablet": {
+      "valid": false,
+      "counts": {
+        "failed": 40,
+        "not-run": 225
+      },
+      "failures": {
+        "harness-module-loading": 40
+      }
+    },
+    "webkit-desktop": {
+      "valid": false,
+      "counts": {
+        "failed": 40,
+        "not-run": 225
+      },
+      "failures": {
+        "harness-module-loading": 40
+      }
+    }
+  },
+  "validCounts": {
+    "failed": 106,
+    "passed": 560,
+    "skipped": 115,
+    "timedOut": 14
+  },
+  "failureGroups": {
+    "value-contract": 51,
+    "count-contract": 21,
+    "element-not-visible": 12,
+    "other": 13,
+    "operation-timeout": 9,
+    "test-timeout": 14
+  },
+  "perSpec": {
+    "btw.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-extra-001",
+        "line": 16,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 0\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-extra-001",
+        "line": 16,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 0\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-extra-001",
+        "line": 16,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 0\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      }
+    ],
+    "chat-lifecycle.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-chat-lifecycle-005",
+        "line": 107,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: /error|fail|exhausted/i })\nExpected: 1\nReceived: 0\nTimeout:  120000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: /error|fail|exhausted/i }) with timeout 120000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: /error|fail|exhausted/i })\n    243 × locator resolved to 0 elements\n        - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-chat-lifecycle-005",
+        "line": 107,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: /error|fail|exhausted/i })\nExpected: 1\nReceived: 0\nTimeout:  120000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: /error|fail|exhausted/i }) with timeout 120000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: /error|fail|exhausted/i })\n    243 × locator resolved to 0 elements\n        - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-chat-lifecycle-005",
+        "line": 107,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: /error|fail|exhausted/i })\nExpected: 1\nReceived: 0\nTimeout:  120000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: /error|fail|exhausted/i }) with timeout 120000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: /error|fail|exhausted/i })\n    243 × locator resolved to 0 elements\n        - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-chat-lifecycle-008",
+        "line": 188,
+        "group": "element-not-visible",
+        "message": "Error: expect(locator).toBeVisible() failed\n\nLocator: getByText(/bash\\b.*sleep 6; echo tool-8a35af12/).filter({ hasNotText: 'run 8a35af12' }).last()\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByText(/bash\\b.*sleep 6; echo tool-8a35af12/).filter({ hasNotText: 'run 8a35af12' }).last() with timeout 10000ms\n  - waiting for getByText(/bash\\b.*sleep 6; echo tool-8a35af12/).filter({ hasNotText: 'run 8a35af12' }).last()\n"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-chat-lifecycle-008",
+        "line": 188,
+        "group": "element-not-visible",
+        "message": "Error: expect(locator).toBeVisible() failed\n\nLocator: getByText(/bash\\b.*sleep 6; echo tool-4e2c740c/).filter({ hasNotText: 'run 4e2c740c' }).last()\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByText(/bash\\b.*sleep 6; echo tool-4e2c740c/).filter({ hasNotText: 'run 4e2c740c' }).last() with timeout 10000ms\n  - waiting for getByText(/bash\\b.*sleep 6; echo tool-4e2c740c/).filter({ hasNotText: 'run 4e2c740c' }).last()\n"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-chat-lifecycle-008",
+        "line": 188,
+        "group": "element-not-visible",
+        "message": "Error: expect(locator).toBeVisible() failed\n\nLocator: getByText(/bash\\b.*sleep 6; echo tool-b1f93aa1/).filter({ hasNotText: 'run b1f93aa1' }).last()\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByText(/bash\\b.*sleep 6; echo tool-b1f93aa1/).filter({ hasNotText: 'run b1f93aa1' }).last() with timeout 10000ms\n  - waiting for getByText(/bash\\b.*sleep 6; echo tool-b1f93aa1/).filter({ hasNotText: 'run b1f93aa1' }).last()\n"
+      }
+    ],
+    "compose-submit.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-compose-008",
+        "line": 29,
+        "group": "other",
+        "message": "TypeError: Cannot read properties of undefined (reading 'unicode')"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-compose-008",
+        "line": 29,
+        "group": "other",
+        "message": "TypeError: Cannot read properties of undefined (reading 'unicode')"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-compose-008",
+        "line": 29,
+        "group": "other",
+        "message": "TypeError: Cannot read properties of undefined (reading 'unicode')"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-compose-009",
+        "line": 86,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-compose-009",
+        "line": 86,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-compose-009",
+        "line": 86,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      }
+    ],
+    "editor-open-file.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-editor-006",
+        "line": 32,
+        "group": "operation-timeout",
+        "message": "Error: expect(locator).toHaveAttribute(expected) failed\n\nLocator: getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-bf257313\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i })\nExpected: \"true\"\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toHaveAttribute\" getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-bf257313\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i }) with timeout 10000ms\n  - waiting for getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-bf257313\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i })\n"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-editor-006",
+        "line": 32,
+        "group": "operation-timeout",
+        "message": "Error: expect(locator).toHaveAttribute(expected) failed\n\nLocator: getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-55ce3626\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i })\nExpected: \"true\"\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toHaveAttribute\" getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-55ce3626\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i }) with timeout 10000ms\n  - waiting for getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-55ce3626\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i })\n"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-editor-006",
+        "line": 32,
+        "group": "operation-timeout",
+        "message": "Error: expect(locator).toHaveAttribute(expected) failed\n\nLocator: getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-14774bbd\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i })\nExpected: \"true\"\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toHaveAttribute\" getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-14774bbd\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i }) with timeout 10000ms\n  - waiting for getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-14774bbd\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i })\n"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-editor-008",
+        "line": 50,
+        "group": "element-not-visible",
+        "message": "Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-a409335a\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i })\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-a409335a\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i }) with timeout 10000ms\n  - waiting for getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-a409335a\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i })\n"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-editor-008",
+        "line": 50,
+        "group": "element-not-visible",
+        "message": "Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-9fb42110\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i })\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-9fb42110\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i }) with timeout 10000ms\n  - waiting for getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-9fb42110\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i })\n"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-editor-008",
+        "line": 50,
+        "group": "element-not-visible",
+        "message": "Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-e09cd859\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i })\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-e09cd859\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i }) with timeout 10000ms\n  - waiting for getByRole('tablist').first().getByRole('tab', { name: /(?:^|\\s)fx-e09cd859\\.md(?![\\w.-])/ }).filter({ hasNotText: /^review\\b/i })\n"
+      }
+    ],
+    "editor.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-editor-005",
+        "line": 108,
+        "group": "other",
+        "message": "Error: exposedPoint: target is fully covered"
+      }
+    ],
+    "plan.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-shared-010",
+        "line": 69,
+        "group": "operation-timeout",
+        "message": "Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: \"remote d53c35af\"\nReceived string:    \"\"\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-shared-010",
+        "line": 69,
+        "group": "operation-timeout",
+        "message": "Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: \"remote a911333b\"\nReceived string:    \"\"\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-shared-010",
+        "line": 69,
+        "group": "operation-timeout",
+        "message": "Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: \"remote 403378a7\"\nReceived string:    \"\"\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-original-010",
+        "line": 69,
+        "group": "operation-timeout",
+        "message": "Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: \"remote eef342f7\"\nReceived string:    \"\"\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-original-010",
+        "line": 69,
+        "group": "operation-timeout",
+        "message": "Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: \"remote b59b296b\"\nReceived string:    \"\"\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-original-010",
+        "line": 69,
+        "group": "operation-timeout",
+        "message": "Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: \"remote 8a914da7\"\nReceived string:    \"\"\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-shared-012",
+        "line": 101,
+        "group": "other",
+        "message": "Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: \"## Heading 553a2ee5\"\nReceived string:    \"\""
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-shared-012",
+        "line": 101,
+        "group": "other",
+        "message": "Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: \"## Heading de9f55c0\"\nReceived string:    \"\""
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-shared-012",
+        "line": 101,
+        "group": "other",
+        "message": "Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: \"## Heading 92cccbe6\"\nReceived string:    \"\""
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-original-012",
+        "line": 101,
+        "group": "other",
+        "message": "Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: \"## Heading 808ee4fc\"\nReceived string:    \"\""
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-original-012",
+        "line": 101,
+        "group": "other",
+        "message": "Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: \"## Heading 1dac8162\"\nReceived string:    \"\""
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-original-012",
+        "line": 101,
+        "group": "other",
+        "message": "Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: \"## Heading 1f163b02\"\nReceived string:    \"\""
+      }
+    ],
+    "pwa-manifest.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-pwa-004",
+        "line": 52,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-pwa-004",
+        "line": 52,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-pwa-004",
+        "line": 52,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-pwa-004",
+        "line": 52,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-pwa-004",
+        "line": 52,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-pwa-004",
+        "line": 52,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-pwa-004",
+        "line": 52,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-pwa-004",
+        "line": 52,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-pwa-004",
+        "line": 52,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-pwa-004",
+        "line": 52,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-pwa-004",
+        "line": 52,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-pwa-004",
+        "line": 52,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      }
+    ],
+    "quick-actions.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-original-007",
+        "line": 25,
+        "group": "test-timeout",
+        "message": "Test timeout of 45000ms exceeded."
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-original-007",
+        "line": 25,
+        "group": "test-timeout",
+        "message": "Test timeout of 45000ms exceeded."
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-original-007",
+        "line": 25,
+        "group": "test-timeout",
+        "message": "Test timeout of 45000ms exceeded."
+      }
+    ],
+    "reconnect.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-reconnect-003",
+        "line": 85,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: 'found-68132123' })\nExpected: 1\nReceived: 0\nTimeout:  10000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: 'found-68132123' }) with timeout 10000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'found-68132123' })\n    24 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-reconnect-003",
+        "line": 85,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: 'found-f5f91a9a' })\nExpected: 1\nReceived: 0\nTimeout:  10000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: 'found-f5f91a9a' }) with timeout 10000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'found-f5f91a9a' })\n    24 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-reconnect-003",
+        "line": 85,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: 'found-5f61a338' })\nExpected: 1\nReceived: 0\nTimeout:  10000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: 'found-5f61a338' }) with timeout 10000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'found-5f61a338' })\n    24 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      }
+    ],
+    "rendering.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-timeline-026",
+        "line": 65,
+        "group": "element-not-visible",
+        "message": "Error: expect(locator).toBeVisible() failed\n\nLocator: locator('.timeline .post.agent-post').last()\nExpected: visible\nTimeout: 90000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" locator('.timeline .post.agent-post').last() with timeout 90000ms\n  - waiting for locator('.timeline .post.agent-post').last()\n"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-timeline-026",
+        "line": 65,
+        "group": "element-not-visible",
+        "message": "Error: expect(locator).toBeVisible() failed\n\nLocator: locator('.timeline .post.agent-post').last()\nExpected: visible\nTimeout: 90000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" locator('.timeline .post.agent-post').last() with timeout 90000ms\n  - waiting for locator('.timeline .post.agent-post').last()\n"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-timeline-026",
+        "line": 65,
+        "group": "element-not-visible",
+        "message": "Error: expect(locator).toBeVisible() failed\n\nLocator: locator('.timeline .post.agent-post').last()\nExpected: visible\nTimeout: 90000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" locator('.timeline .post.agent-post').last() with timeout 90000ms\n  - waiting for locator('.timeline .post.agent-post').last()\n"
+      }
+    ],
+    "shared-messages-tool.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-shared-025",
+        "line": 8,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-shared-025",
+        "line": 8,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-shared-025",
+        "line": 8,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-original-025",
+        "line": 8,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-original-025",
+        "line": 8,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-original-025",
+        "line": 8,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      }
+    ],
+    "shared-quick-actions.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-shared-003",
+        "line": 22,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('[role=\"option\"][aria-selected=\"true\"]')\nExpected: 1\nReceived: 0\nTimeout:  10000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('[role=\"option\"][aria-selected=\"true\"]') with timeout 10000ms\n  - waiting for locator('[role=\"option\"][aria-selected=\"true\"]')\n    24 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-shared-003",
+        "line": 22,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('[role=\"option\"][aria-selected=\"true\"]')\nExpected: 1\nReceived: 0\nTimeout:  10000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('[role=\"option\"][aria-selected=\"true\"]') with timeout 10000ms\n  - waiting for locator('[role=\"option\"][aria-selected=\"true\"]')\n    24 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-shared-003",
+        "line": 22,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('[role=\"option\"][aria-selected=\"true\"]')\nExpected: 1\nReceived: 0\nTimeout:  10000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('[role=\"option\"][aria-selected=\"true\"]') with timeout 10000ms\n  - waiting for locator('[role=\"option\"][aria-selected=\"true\"]')\n    24 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-original-003",
+        "line": 22,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('[role=\"option\"][aria-selected=\"true\"]')\nExpected: 1\nReceived: 0\nTimeout:  10000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('[role=\"option\"][aria-selected=\"true\"]') with timeout 10000ms\n  - waiting for locator('[role=\"option\"][aria-selected=\"true\"]')\n    24 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-original-003",
+        "line": 22,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('[role=\"option\"][aria-selected=\"true\"]')\nExpected: 1\nReceived: 0\nTimeout:  10000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('[role=\"option\"][aria-selected=\"true\"]') with timeout 10000ms\n  - waiting for locator('[role=\"option\"][aria-selected=\"true\"]')\n    24 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-original-003",
+        "line": 22,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('[role=\"option\"][aria-selected=\"true\"]')\nExpected: 1\nReceived: 0\nTimeout:  10000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('[role=\"option\"][aria-selected=\"true\"]') with timeout 10000ms\n  - waiting for locator('[role=\"option\"][aria-selected=\"true\"]')\n    24 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      }
+    ],
+    "shell-environment.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-shell-env-006",
+        "line": 78,
+        "group": "other",
+        "message": "Error: expect(received).toMatch(expected)\n\nExpected pattern: /not found|keychain/i\nReceived string:  \"Vibes shell execution failed\""
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-shell-env-006",
+        "line": 78,
+        "group": "other",
+        "message": "Error: expect(received).toMatch(expected)\n\nExpected pattern: /not found|keychain/i\nReceived string:  \"Vibes shell execution failed\""
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-shell-env-006",
+        "line": 78,
+        "group": "other",
+        "message": "Error: expect(received).toMatch(expected)\n\nExpected pattern: /not found|keychain/i\nReceived string:  \"Vibes shell execution failed\""
+      }
+    ],
+    "shell-menu.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-shell-002",
+        "line": 41,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not 0\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-shell-002",
+        "line": 41,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not 0\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-shell-002",
+        "line": 41,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not 0\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-shell-009",
+        "line": 169,
+        "group": "test-timeout",
+        "message": "Test timeout of 45000ms exceeded."
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-shell-009",
+        "line": 169,
+        "group": "test-timeout",
+        "message": "Test timeout of 45000ms exceeded."
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-shell-009",
+        "line": 169,
+        "group": "test-timeout",
+        "message": "Test timeout of 45000ms exceeded."
+      }
+    ],
+    "terminal.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-terminal-007",
+        "line": 96,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not \"rgb(247, 249, 250)\"\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-terminal-007",
+        "line": 96,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not \"rgb(247, 249, 250)\"\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-terminal-007",
+        "line": 96,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not \"rgb(247, 249, 250)\"\n\nCall Log:\n- Timeout 10000ms exceeded while waiting on the predicate"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-terminal-009",
+        "line": 191,
+        "group": "test-timeout",
+        "message": "Test timeout of 90000ms exceeded."
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-terminal-011",
+        "line": 223,
+        "group": "test-timeout",
+        "message": "Test timeout of 90000ms exceeded."
+      }
+    ],
+    "theme-tint.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-theme-002",
+        "line": 64,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-theme-002",
+        "line": 64,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-theme-002",
+        "line": 64,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-theme-006",
+        "line": 94,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"225,29,72\"\nReceived: \"29,155,240\""
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-theme-006",
+        "line": 94,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"225,29,72\"\nReceived: \"29,155,240\""
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-theme-006",
+        "line": 94,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"225,29,72\"\nReceived: \"29,155,240\""
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-theme-007",
+        "line": 102,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not \"29,155,240\""
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-theme-007",
+        "line": 102,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not \"29,155,240\""
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-theme-007",
+        "line": 102,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not \"29,155,240\""
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-theme-008",
+        "line": 110,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not \"29,155,240\""
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-theme-008",
+        "line": 110,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not \"29,155,240\""
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-theme-008",
+        "line": 110,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not \"29,155,240\""
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-theme-011",
+        "line": 132,
+        "group": "test-timeout",
+        "message": "Test timeout of 45000ms exceeded."
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-theme-011",
+        "line": 132,
+        "group": "test-timeout",
+        "message": "Test timeout of 45000ms exceeded."
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-theme-011",
+        "line": 132,
+        "group": "test-timeout",
+        "message": "Test timeout of 45000ms exceeded."
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-theme-013",
+        "line": 147,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-theme-013",
+        "line": 147,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-theme-013",
+        "line": 147,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-theme-014",
+        "line": 156,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"59,130,246\"\nReceived: \"29,155,240\""
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-theme-014",
+        "line": 156,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"59,130,246\"\nReceived: \"29,155,240\""
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-theme-014",
+        "line": 156,
+        "group": "value-contract",
+        "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"59,130,246\"\nReceived: \"29,155,240\""
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-theme-015",
+        "line": 165,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not \"rgb(255, 255, 255)\""
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-theme-015",
+        "line": 165,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not \"rgb(255, 255, 255)\""
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-theme-015",
+        "line": 165,
+        "group": "value-contract",
+        "message": "Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not \"rgb(255, 255, 255)\""
+      }
+    ],
+    "timeline-time.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-timeline-029",
+        "line": 8,
+        "group": "element-not-visible",
+        "message": "Error: expect(locator).toBeVisible() failed\n\nLocator: locator('.timeline .post.agent-post').filter({ hasText: 'time-85882424' }).getByText(/just now|now|seconds? ago|\\d+s ago/i).first()\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" locator('.timeline .post.agent-post').filter({ hasText: 'time-85882424' }).getByText(/just now|now|seconds? ago|\\d+s ago/i).first() with timeout 10000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'time-85882424' }).getByText(/just now|now|seconds? ago|\\d+s ago/i).first()\n"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-timeline-029",
+        "line": 8,
+        "group": "element-not-visible",
+        "message": "Error: expect(locator).toBeVisible() failed\n\nLocator: locator('.timeline .post.agent-post').filter({ hasText: 'time-dc2250e6' }).getByText(/just now|now|seconds? ago|\\d+s ago/i).first()\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" locator('.timeline .post.agent-post').filter({ hasText: 'time-dc2250e6' }).getByText(/just now|now|seconds? ago|\\d+s ago/i).first() with timeout 10000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'time-dc2250e6' }).getByText(/just now|now|seconds? ago|\\d+s ago/i).first()\n"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-timeline-029",
+        "line": 8,
+        "group": "element-not-visible",
+        "message": "Error: expect(locator).toBeVisible() failed\n\nLocator: locator('.timeline .post.agent-post').filter({ hasText: 'time-dbbb2909' }).getByText(/just now|now|seconds? ago|\\d+s ago/i).first()\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" locator('.timeline .post.agent-post').filter({ hasText: 'time-dbbb2909' }).getByText(/just now|now|seconds? ago|\\d+s ago/i).first() with timeout 10000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'time-dbbb2909' }).getByText(/just now|now|seconds? ago|\\d+s ago/i).first()\n"
+      }
+    ],
+    "vnc.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-workspace-015",
+        "line": 5,
+        "group": "test-timeout",
+        "message": "Test timeout of 45000ms exceeded."
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-workspace-015",
+        "line": 5,
+        "group": "test-timeout",
+        "message": "Test timeout of 45000ms exceeded."
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-workspace-015",
+        "line": 5,
+        "group": "test-timeout",
+        "message": "Test timeout of 45000ms exceeded."
+      }
+    ],
+    "widgets.spec.ts": [
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-extra-004",
+        "line": 29,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: 'Widget f59e7cc1' })\nExpected: 1\nReceived: 0\nTimeout:  30000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: 'Widget f59e7cc1' }) with timeout 30000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'Widget f59e7cc1' })\n    64 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-extra-004",
+        "line": 29,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: 'Widget 990f0d9e' })\nExpected: 1\nReceived: 0\nTimeout:  30000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: 'Widget 990f0d9e' }) with timeout 30000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'Widget 990f0d9e' })\n    64 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-extra-004",
+        "line": 29,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: 'Widget 3727ab87' })\nExpected: 1\nReceived: 0\nTimeout:  30000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: 'Widget 3727ab87' }) with timeout 30000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'Widget 3727ab87' })\n    64 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-extra-005",
+        "line": 42,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: 'Widget 631e5842' })\nExpected: 1\nReceived: 0\nTimeout:  30000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: 'Widget 631e5842' }) with timeout 30000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'Widget 631e5842' })\n    64 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-extra-005",
+        "line": 42,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: 'Widget 87297883' })\nExpected: 1\nReceived: 0\nTimeout:  30000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: 'Widget 87297883' }) with timeout 30000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'Widget 87297883' })\n    64 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-extra-005",
+        "line": 42,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: 'Widget 8c62f4b6' })\nExpected: 1\nReceived: 0\nTimeout:  30000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: 'Widget 8c62f4b6' }) with timeout 30000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'Widget 8c62f4b6' })\n    64 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-phone",
+        "tag": "@ux-extra-014",
+        "line": 67,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: 'Widget c6ec3f74' })\nExpected: 1\nReceived: 0\nTimeout:  30000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: 'Widget c6ec3f74' }) with timeout 30000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'Widget c6ec3f74' })\n    64 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-tablet",
+        "tag": "@ux-extra-014",
+        "line": 67,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: 'Widget 1dd6101a' })\nExpected: 1\nReceived: 0\nTimeout:  30000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: 'Widget 1dd6101a' }) with timeout 30000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'Widget 1dd6101a' })\n    64 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      },
+      {
+        "project": "chromium-desktop",
+        "tag": "@ux-extra-014",
+        "line": 67,
+        "group": "count-contract",
+        "message": "Error: expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('.timeline .post.agent-post').filter({ hasText: 'Widget 30d98f39' })\nExpected: 1\nReceived: 0\nTimeout:  30000ms\n\nCall log:\n  - Expect \"toHaveCount\" locator('.timeline .post.agent-post').filter({ hasText: 'Widget 30d98f39' }) with timeout 30000ms\n  - waiting for locator('.timeline .post.agent-post').filter({ hasText: 'Widget 30d98f39' })\n    63 × locator resolved to 0 elements\n       - unexpected value \"0\"\n"
+      }
+    ]
+  }
+}

@@ -7,10 +7,10 @@ const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(source)
 const scalar = () => ({});
 const Type = new Proxy({}, { get: (_, key) => key === 'Object' ? (value) => value : scalar });
 
-function bashTool() {
+function bashTool(name = 'bash') {
   const tools = new Map();
   new Function('Type', js)(Type)({ registerTool(tool) { tools.set(tool.name, tool); } });
-  return tools.get('bash');
+  return tools.get(name);
 }
 
 async function withBridge(run) {
@@ -61,5 +61,40 @@ test('Pi bash preserves nonzero status, uses no local fallback and hides server 
     const controller = new AbortController();
     controller.abort(new Error('cancelled fixture'));
     await expect(tool.execute('three', { command: 'sleep 60' }, controller.signal)).rejects.toThrow('cancelled fixture');
+  });
+});
+
+test('Plan tool captures one revision and never retries a failed compare-and-swap', async () => {
+  await withBridge(async () => {
+    const calls = [];
+    const signal = new AbortController().signal;
+    globalThis.fetch = async (_url, options) => {
+      calls.push(JSON.parse(options.body));
+      expect(options.signal).toBe(signal);
+      return calls.length === 1
+        ? { ok: true, json: async () => ({ revision: 4, markdown: '' }) }
+        : { ok: false, json: async () => ({ error: 'Plan changed' }) };
+    };
+    await expect(bashTool('plan').execute('one', { action: 'write', markdown: '- [ ] task' }, signal)).rejects.toThrow('Plan changed');
+    expect(calls).toEqual([{ action: 'read' }, { action: 'write', markdown: '- [ ] task', expected_revision: 4 }]);
+  });
+});
+
+test('Plan tool preserves explicit revisions and fails closed on invalid reads', async () => {
+  await withBridge(async () => {
+    const calls = [];
+    globalThis.fetch = async (_url, options) => {
+      calls.push(JSON.parse(options.body));
+      return { ok: true, json: async () => ({ revision: 5 }) };
+    };
+    await bashTool('plan').execute('one', { action: 'write', markdown: 'explicit', expected_revision: 3 });
+    expect(calls).toEqual([{ action: 'write', markdown: 'explicit', expected_revision: 3 }]);
+    calls.length = 0;
+    globalThis.fetch = async (_url, options) => {
+      calls.push(JSON.parse(options.body));
+      return { ok: true, json: async () => ({ revision: 'untrusted' }) };
+    };
+    await expect(bashTool('plan').execute('two', { action: 'write', markdown: 'invalid' })).rejects.toThrow('Plan revision unavailable');
+    expect(calls).toEqual([{ action: 'read' }]);
   });
 });

@@ -771,9 +771,13 @@ async def test_file_view_http_confines_path_and_requires_owned_ack(workspace_tes
     headers = {'Authorization': 'Bearer ' + owner.acp_token('default')}
     (workspace_dir / 'view.txt').write_text('view me', encoding='utf-8')
     events = []
-    async def publish(kind, data):
+    async def publish(kind, data, session):
+        assert kind == 'extension_ui_request' and session == 'default'
+        assert data['chat_jid'] == 'gi:default'
+        assert data['options']['action'] == 'open_workspace_file'
         events.append(data)
-    monkeypatch.setattr(workspace, 'broadcast_event', publish)
+    from vibes.routes import sse
+    monkeypatch.setattr(sse, 'broadcast_session_event', publish)
     client = workspace_test_client
     response = await client.post('/internal/agent-tools/open-file', headers=headers, json={'path': '../outside.txt'})
     assert response.status == 403

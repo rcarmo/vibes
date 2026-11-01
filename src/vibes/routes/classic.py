@@ -15,6 +15,7 @@ from aiohttp import web
 from ..config import get_config
 from ..db import get_db
 from ..sessions import SessionStore
+from ..tool_output import classic_tool_started_at
 from . import agents
 
 
@@ -296,10 +297,10 @@ async def activity(request):
         output = last.get('output', last.get('content', ''))
         if not isinstance(output, str):
             output = ''
-        name = last.get('tool_name', 'Tool')
+        name = last.get('title') or last.get('tool_name', 'Tool')
         result['tool'] = {'id': last['tool_call_id'], 'name': name if isinstance(name, str) else 'Tool',
             'state': last.get('status') if last.get('status') in {'running', 'completed', 'failed'} else 'running',
-            'started_at': last.get('started_at', turn['started_at']),
+            'started_at': classic_tool_started_at(last.get('started_at', turn['started_at'])),
             'output_preview': output[-16000:], 'output_total_lines': len(output.splitlines())}
     if last.get('type') == 'retry_wait':
         result['type'] = 'retry_wait'

@@ -10,6 +10,7 @@ from ..acp_client import stop_agent as stop_acp_agent, start_agent as start_acp_
 from ..pi_client import stop_pi_agent, start_pi_agent
 from ..config import get_config
 from ..db import get_db
+from ..tool_output import classic_tool_started_at
 
 
 async def stop_agent() -> None:
@@ -138,8 +139,8 @@ async def _classic_event(event_type, data, session_id):
         if kind in {'thinking', 'working', 'message_chunk'}:
             result['title'] = 'Writing response'
         if kind in {'tool_call', 'tool_status', 'tool_output'} and isinstance(data.get('tool_call_id'), str):
-            result['tool'] = {'id': data['tool_call_id'], 'name': data.get('tool_name', data.get('title', 'Tool')),
-                'state': data.get('status', 'running'), 'started_at': data.get('started_at'),
+            result['tool'] = {'id': data['tool_call_id'], 'name': data.get('title') or data.get('tool_name', 'Tool'),
+                'state': data.get('status', 'running'), 'started_at': classic_tool_started_at(data.get('started_at')),
                 'output_preview': data.get('output', data.get('content', '')),
                 'output_total_lines': len(str(data.get('output', data.get('content', ''))).splitlines())}
     elif event_type in {'agent_draft', 'agent_thought'}:

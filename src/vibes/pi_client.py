@@ -1073,6 +1073,7 @@ async def send_message_multimodal(content: str, thread_id: Optional[int] = None,
             draft_text = ""
             thought_text = ""
             final_message = None
+            terminal_error = None
             completed_messages = []
             saw_turn_end = False
             finalized_from_collected = False
@@ -1158,7 +1159,21 @@ async def send_message_multimodal(content: str, thread_id: Optional[int] = None,
                         await status_callback(compaction_status)
                         continue
 
-                if event_type == "message_update":
+                if event_type == 'message_end':
+                    message = event.get('message', {})
+                    if isinstance(message, dict) and message.get('role') == 'assistant':
+                        if message.get('stopReason') == 'error':
+                            error = message.get('errorMessage')
+                            terminal_error = error[:2000] if isinstance(error, str) and error else 'Pi provider failed'
+                        elif message.get('stopReason') in {'stop', 'length'}:
+                            terminal_error = None
+                elif event_type == 'auto_retry_start':
+                    # A retry may recover; a transient failure is not terminal.
+                    terminal_error = None
+                elif event_type == 'auto_retry_end' and event.get('success') is False:
+                    error = event.get('finalError')
+                    terminal_error = error[:2000] if isinstance(error, str) and error else 'Pi provider failed after retries'
+                elif event_type == "message_update":
                     delta = event.get("assistantMessageEvent", {})
                     delta_type = delta.get("type")
                     if delta_type == "text_delta":
@@ -1298,6 +1313,12 @@ async def send_message_multimodal(content: str, thread_id: Optional[int] = None,
                 if event_type == "agent_end":
                     messages = event.get("messages", [])
                     agent_messages = [msg for msg in messages if isinstance(msg, dict)]
+                    assistants = [m for m in agent_messages if m.get('role') == 'assistant']
+                    if assistants and assistants[-1].get('stopReason') == 'error':
+                        error = assistants[-1].get('errorMessage')
+                        terminal_error = error[:2000] if isinstance(error, str) and error else 'Pi provider failed'
+                    elif assistants and assistants[-1].get('stopReason') in {'stop', 'length'}:
+                        terminal_error = None
                     best_assistant = final_message if isinstance(final_message, dict) else None
 
                     for msg in agent_messages:
@@ -1318,6 +1339,9 @@ async def send_message_multimodal(content: str, thread_id: Optional[int] = None,
                                 tool_calls_seen,
                             )
                     break
+
+            if terminal_error:
+                return {'error': terminal_error, 'text': '', 'content': [], 'cancelled': False}
 
             if not final_message and (draft_text or tool_blocks):
                 content = []
@@ -1380,6 +1404,7 @@ async def send_message_multimodal(content: str, thread_id: Optional[int] = None,
         except Exception as e:
             logger.error(f"Error communicating with pi agent: {e}", exc_info=True)
             return {
+                "error": str(e)[:2000] or 'Pi request failed',
                 "text": f"[Error: {e}]",
                 "content": [{"type": "text", "text": f"[Error: {e}]"}],
                 "cancelled": False,

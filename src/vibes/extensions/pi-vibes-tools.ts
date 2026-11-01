@@ -52,7 +52,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "plan",
     label: "Session Plan",
-    description: "Read or update the current session's persistent Plan sidebar. Actions read/write/update/patch/edit share the browser's revision-safe store. Read first; mutations require expected_revision from the latest read. Never choose a session. At most one item is in_progress; max 128 KiB. Patch indexes are 1-based; use index OR a unique match. Edit anchors must occur exactly once.",
+    description: "Read or update the current session's persistent Plan sidebar. Actions read/write/update/patch/edit share the browser's revision-safe store. Supply expected_revision to guard a previously read snapshot. If omitted, this tool reads the current revision once and makes one conditional write; conflicts are never retried. Never choose a session. At most one item is in_progress; max 128 KiB. Patch indexes are 1-based; use index OR a unique match. Edit anchors must occur exactly once.",
     parameters: Type.Object({
       action: Type.String({ enum: ["read", "write", "update", "patch", "edit"] }),
       expected_revision: Type.Optional(Type.Integer({ minimum: 0 })),
@@ -78,10 +78,21 @@ export default function (pi: ExtensionAPI) {
       // Serialize only this action's schema fields; scope is never accepted here.
       const fields = { read: [], write: ['markdown'], update: ['plan'], patch: ['patches'], edit: ['edits'] };
       const allowed = new Set(['action', 'expected_revision', ...(fields[params.action] || [])]);
+      const payload: Record<string, unknown> = Object.fromEntries(Object.entries(params).filter(([key, value]) => allowed.has(key) && value !== null && value !== undefined));
+      if (params.action !== 'read' && payload.expected_revision === undefined) {
+        const read = await fetch(new URL('/internal/agent-tools/plan', base), {
+          method: 'POST', signal,
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ action: 'read' }),
+        });
+        const snapshot = await read.json();
+        if (!read.ok || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0) throw new Error('Plan revision unavailable');
+        payload.expected_revision = snapshot.revision;
+      }
       const response = await fetch(new URL('/internal/agent-tools/plan', base), {
         method: 'POST', signal,
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-        body: JSON.stringify(Object.fromEntries(Object.entries(params).filter(([key, value]) => allowed.has(key) && value !== null && value !== undefined))),
+        body: JSON.stringify(payload),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Plan operation failed');

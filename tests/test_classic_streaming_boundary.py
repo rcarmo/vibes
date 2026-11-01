@@ -22,8 +22,11 @@ async def test_classic_completion_uses_persisted_turn_and_status_title(db, monke
     done = await sse._classic_event('agent_status', {'type': 'done', 'turn_id': 'persisted-owner'}, 'default')
     assert done['status'] == 'idle'
     tool = await sse._classic_event('agent_status', {'type': 'tool_output', 'tool_call_id': 'call',
-        'tool_name': 'bash', 'status': 'running', 'output': 'partial\n'}, 'default')
+        'tool_name': 'bash', 'title': 'bash: sleep 6; echo example', 'started_at': 1793490031.5174363,
+        'status': 'running', 'output': 'partial\n'}, 'default')
     assert tool['status'] == 'running'
+    assert tool['tool']['name'] == 'bash: sleep 6; echo example'
+    assert tool['tool']['started_at'] == '2026-10-31T23:40:31.517436+00:00'
     assert tool['tool']['state'] == 'running' and tool['tool']['output_preview'] == 'partial\n'
 
 

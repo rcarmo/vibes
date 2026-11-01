@@ -905,12 +905,34 @@ async def request_file_view(request):
         target = _resolve_workspace_path(payload['path'])
         if not target.is_file():
             raise ValueError('Workspace file does not exist')
-        result = await _file_views.request(owner['session_id'], _to_workspace_relative(target), check, broadcast_event)
+        async def publish(event, data):
+            from .sse import broadcast_session_event
+            await broadcast_session_event(event, data, owner['session_id'])
+        result = await _file_views.request(owner['session_id'], _to_workspace_relative(target), check, publish)
         return web.json_response(result)
     except (PermissionError, web.HTTPForbidden):
         return web.json_response({'error': 'Forbidden file-view request'}, status=403)
     except (ValueError, TypeError) as exc:
         return web.json_response({'error': str(exc)}, status=400)
+
+
+async def acknowledge_classic_file_view(payload):
+    request_id = payload.get('request_id')
+    if not isinstance(request_id, str) or request_id not in _file_views.pending:
+        return None
+    chat = payload.get('chat_jid')
+    outcome = payload.get('outcome')
+    if not isinstance(chat, str) or not chat.startswith('gi:') or not isinstance(outcome, dict):
+        return web.json_response({'error': 'Scoped browser outcome required'}, status=400)
+    if type(outcome.get('ok')) is not bool or type(outcome.get('opened')) is not bool:
+        return web.json_response({'error': 'Invalid browser outcome'}, status=400)
+    try:
+        _file_views.acknowledge(request_id, chat[3:], 'opened' if outcome['ok'] and outcome['opened'] else 'rejected')
+    except PermissionError:
+        return web.json_response({'error': 'Turn no longer owns this request'}, status=403)
+    except (ValueError, LookupError):
+        return web.json_response({'error': 'No matching file-view request'}, status=404)
+    return web.json_response({'ok': True})
 
 
 async def acknowledge_file_view(request):

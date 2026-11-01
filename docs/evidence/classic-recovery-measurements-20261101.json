@@ -1,0 +1,1054 @@
+{
+  "runs": {
+    "recovery-webkit": {
+      "profiles": 78,
+      "cpu_seconds": 194.45818744299993,
+      "allocated_bytes": 122586786408,
+      "allocation_count": 972553803,
+      "max_peak_bytes": 81137559,
+      "largest_cpu": [
+        {
+          "name": "python-315095.bin",
+          "cpu_seconds": 25.039794733000036,
+          "allocated_bytes": 6464774710,
+          "allocation_count": 50939247,
+          "peak_bytes": 80069079,
+          "self_cpu": [
+            {
+              "function": "parameters",
+              "file": "routes/classic_messages.py",
+              "line": 28,
+              "calls": 178,
+              "self_seconds": 0.094261359,
+              "cumulative_seconds": 0.102393194
+            },
+            {
+              "function": "is_asset_path",
+              "file": "web_assets.py",
+              "line": 15,
+              "calls": 6387,
+              "self_seconds": 0.089470532,
+              "cumulative_seconds": 0.144831977
+            },
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 2692,
+              "self_seconds": 0.07804675200000001,
+              "cumulative_seconds": 4.171567005
+            }
+          ],
+          "cumulative_cpu": [
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 2692,
+              "self_seconds": 0.07804675200000001,
+              "cumulative_seconds": 4.171567005
+            },
+            {
+              "function": "security_middleware",
+              "file": "middleware.py",
+              "line": 142,
+              "calls": 2692,
+              "self_seconds": 0.05333461900000001,
+              "cumulative_seconds": 4.095552757
+            },
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 2691,
+              "self_seconds": 0.006731774,
+              "cumulative_seconds": 3.996999428
+            }
+          ],
+          "allocation_size_hotspots": [
+            [
+              [
+                "<unknown>",
+                "<unknown>",
+                0
+              ],
+              6318923473
+            ],
+            [
+              [
+                "_compile_bytecode",
+                "<frozen importlib._bootstrap_external>",
+                753
+              ],
+              17605525
+            ],
+            [
+              [
+                "get_data",
+                "<frozen importlib._bootstrap_external>",
+                1187
+              ],
+              11130808
+            ]
+          ]
+        },
+        {
+          "name": "python-290113.bin",
+          "cpu_seconds": 17.015275563999985,
+          "allocated_bytes": 7640466262,
+          "allocation_count": 65072766,
+          "peak_bytes": 77842403,
+          "self_cpu": [
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 3589,
+              "self_seconds": 0.10104216,
+              "cumulative_seconds": 3.307133737
+            },
+            {
+              "function": "is_asset_path",
+              "file": "web_assets.py",
+              "line": 15,
+              "calls": 7089,
+              "self_seconds": 0.08876144300000001,
+              "cumulative_seconds": 0.14628781500000002
+            },
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 3589,
+              "self_seconds": 0.069664683,
+              "cumulative_seconds": 3.4984971380000003
+            }
+          ],
+          "cumulative_cpu": [
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 3589,
+              "self_seconds": 0.069664683,
+              "cumulative_seconds": 3.4984971380000003
+            },
+            {
+              "function": "security_middleware",
+              "file": "middleware.py",
+              "line": 142,
+              "calls": 3589,
+              "self_seconds": 0.043012180000000004,
+              "cumulative_seconds": 3.415264553
+            },
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 3589,
+              "self_seconds": 0.10104216,
+              "cumulative_seconds": 3.307133737
+            }
+          ],
+          "allocation_size_hotspots": [
+            [
+              [
+                "<unknown>",
+                "<unknown>",
+                0
+              ],
+              7493243905
+            ],
+            [
+              [
+                "_compile_bytecode",
+                "<frozen importlib._bootstrap_external>",
+                753
+              ],
+              17605525
+            ],
+            [
+              [
+                "get_data",
+                "<frozen importlib._bootstrap_external>",
+                1187
+              ],
+              11130808
+            ]
+          ]
+        },
+        {
+          "name": "python-373557.bin",
+          "cpu_seconds": 14.787706427999959,
+          "allocated_bytes": 6223364188,
+          "allocation_count": 48372126,
+          "peak_bytes": 81137559,
+          "self_cpu": [
+            {
+              "function": "model",
+              "file": "routes/classic_model.py",
+              "line": 85,
+              "calls": 11,
+              "self_seconds": 1.2079375330000002,
+              "cumulative_seconds": 0.135009196
+            },
+            {
+              "function": "_send_command",
+              "file": "pi_client.py",
+              "line": 259,
+              "calls": 884,
+              "self_seconds": 0.33501002100000005,
+              "cumulative_seconds": 0.6151060970000001
+            },
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 451,
+              "self_seconds": 0.099554216,
+              "cumulative_seconds": 0.298402433
+            }
+          ],
+          "cumulative_cpu": [
+            {
+              "function": "send_rpc_command",
+              "file": "pi_client.py",
+              "line": 456,
+              "calls": 845,
+              "self_seconds": 0.014681383000000001,
+              "cumulative_seconds": 0.955424955
+            },
+            {
+              "function": "_select_idle_chat",
+              "file": "pi_client.py",
+              "line": 267,
+              "calls": 174,
+              "self_seconds": 0.004216402,
+              "cumulative_seconds": 0.6206332790000001
+            },
+            {
+              "function": "_send_command",
+              "file": "pi_client.py",
+              "line": 259,
+              "calls": 884,
+              "self_seconds": 0.33501002100000005,
+              "cumulative_seconds": 0.6151060970000001
+            }
+          ],
+          "allocation_size_hotspots": [
+            [
+              [
+                "<unknown>",
+                "<unknown>",
+                0
+              ],
+              6076832431
+            ],
+            [
+              [
+                "_compile_bytecode",
+                "<frozen importlib._bootstrap_external>",
+                753
+              ],
+              17605525
+            ],
+            [
+              [
+                "get_data",
+                "<frozen importlib._bootstrap_external>",
+                1187
+              ],
+              11130808
+            ]
+          ]
+        }
+      ],
+      "largest_allocation": [
+        {
+          "name": "python-283250.bin",
+          "cpu_seconds": 8.542402173000001,
+          "allocated_bytes": 8303701167,
+          "allocation_count": 39273248,
+          "peak_bytes": 71832410,
+          "self_cpu": [
+            {
+              "function": "is_asset_path",
+              "file": "web_assets.py",
+              "line": 15,
+              "calls": 4573,
+              "self_seconds": 0.064769754,
+              "cumulative_seconds": 0.10686364000000001
+            },
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 1530,
+              "self_seconds": 0.05560199800000001,
+              "cumulative_seconds": 1.7057715260000001
+            },
+            {
+              "function": "SessionRuntimes.get",
+              "file": "session_runtime.py",
+              "line": 36,
+              "calls": 15958,
+              "self_seconds": 0.043783975,
+              "cumulative_seconds": 0.069808874
+            }
+          ],
+          "cumulative_cpu": [
+            {
+              "function": "wrapped",
+              "file": "session_runtime.py",
+              "line": 50,
+              "calls": 235,
+              "self_seconds": 0.012830876000000001,
+              "cumulative_seconds": 1.8867258160000002
+            },
+            {
+              "function": "model",
+              "file": "routes/classic_model.py",
+              "line": 85,
+              "calls": 198,
+              "self_seconds": 0.016157527,
+              "cumulative_seconds": 1.7566122050000001
+            },
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 1530,
+              "self_seconds": 0.05560199800000001,
+              "cumulative_seconds": 1.7057715260000001
+            }
+          ],
+          "allocation_size_hotspots": [
+            [
+              [
+                "<unknown>",
+                "<unknown>",
+                0
+              ],
+              8156127655
+            ],
+            [
+              [
+                "_compile_bytecode",
+                "<frozen importlib._bootstrap_external>",
+                753
+              ],
+              17605525
+            ],
+            [
+              [
+                "get_data",
+                "<frozen importlib._bootstrap_external>",
+                1187
+              ],
+              11130808
+            ]
+          ]
+        },
+        {
+          "name": "python-354566.bin",
+          "cpu_seconds": 12.140513934000003,
+          "allocated_bytes": 8266334561,
+          "allocation_count": 71287024,
+          "peak_bytes": 78031411,
+          "self_cpu": [
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 3659,
+              "self_seconds": 0.10805210600000001,
+              "cumulative_seconds": 3.45976899
+            },
+            {
+              "function": "is_asset_path",
+              "file": "web_assets.py",
+              "line": 15,
+              "calls": 7227,
+              "self_seconds": 0.094481674,
+              "cumulative_seconds": 0.155079341
+            },
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 3659,
+              "self_seconds": 0.074437128,
+              "cumulative_seconds": 3.661908276
+            }
+          ],
+          "cumulative_cpu": [
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 3659,
+              "self_seconds": 0.074437128,
+              "cumulative_seconds": 3.661908276
+            },
+            {
+              "function": "security_middleware",
+              "file": "middleware.py",
+              "line": 142,
+              "calls": 3659,
+              "self_seconds": 0.045139734,
+              "cumulative_seconds": 3.572422639
+            },
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 3659,
+              "self_seconds": 0.10805210600000001,
+              "cumulative_seconds": 3.45976899
+            }
+          ],
+          "allocation_size_hotspots": [
+            [
+              [
+                "<unknown>",
+                "<unknown>",
+                0
+              ],
+              8120518997
+            ],
+            [
+              [
+                "_compile_bytecode",
+                "<frozen importlib._bootstrap_external>",
+                753
+              ],
+              17605477
+            ],
+            [
+              [
+                "get_data",
+                "<frozen importlib._bootstrap_external>",
+                1187
+              ],
+              11130808
+            ]
+          ]
+        },
+        {
+          "name": "python-348159.bin",
+          "cpu_seconds": 13.427437125000033,
+          "allocated_bytes": 8224884366,
+          "allocation_count": 38381560,
+          "peak_bytes": 72159402,
+          "self_cpu": [
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 1013,
+              "self_seconds": 0.072772396,
+              "cumulative_seconds": 0.9169317840000001
+            },
+            {
+              "function": "is_asset_path",
+              "file": "web_assets.py",
+              "line": 15,
+              "calls": 4607,
+              "self_seconds": 0.06273771,
+              "cumulative_seconds": 0.101719161
+            },
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 1013,
+              "self_seconds": 0.054518493,
+              "cumulative_seconds": 0.9782826410000001
+            }
+          ],
+          "cumulative_cpu": [
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 1013,
+              "self_seconds": 0.054518493,
+              "cumulative_seconds": 0.9782826410000001
+            },
+            {
+              "function": "security_middleware",
+              "file": "middleware.py",
+              "line": 142,
+              "calls": 1013,
+              "self_seconds": 0.036611615,
+              "cumulative_seconds": 0.950852154
+            },
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 1013,
+              "self_seconds": 0.072772396,
+              "cumulative_seconds": 0.9169317840000001
+            }
+          ],
+          "allocation_size_hotspots": [
+            [
+              [
+                "<unknown>",
+                "<unknown>",
+                0
+              ],
+              8077289954
+            ],
+            [
+              [
+                "_compile_bytecode",
+                "<frozen importlib._bootstrap_external>",
+                753
+              ],
+              17605565
+            ],
+            [
+              [
+                "get_data",
+                "<frozen importlib._bootstrap_external>",
+                1187
+              ],
+              11130808
+            ]
+          ]
+        }
+      ]
+    },
+    "recovery-phone": {
+      "profiles": 44,
+      "cpu_seconds": 116.75833320600003,
+      "allocated_bytes": 62461491976,
+      "allocation_count": 520313878,
+      "max_peak_bytes": 79550400,
+      "largest_cpu": [
+        {
+          "name": "python-343943.bin",
+          "cpu_seconds": 26.978431503000014,
+          "allocated_bytes": 5681752922,
+          "allocation_count": 43625422,
+          "peak_bytes": 79550400,
+          "self_cpu": [
+            {
+              "function": "model",
+              "file": "routes/classic_model.py",
+              "line": 85,
+              "calls": 97,
+              "self_seconds": 6.69564449,
+              "cumulative_seconds": 7.207383345
+            },
+            {
+              "function": "wrapped",
+              "file": "session_runtime.py",
+              "line": 50,
+              "calls": 126,
+              "self_seconds": 2.407893954,
+              "cumulative_seconds": 6.97778437
+            },
+            {
+              "function": "send_rpc_command",
+              "file": "pi_client.py",
+              "line": 456,
+              "calls": 554,
+              "self_seconds": 0.8385111590000001,
+              "cumulative_seconds": 2.367279801
+            }
+          ],
+          "cumulative_cpu": [
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 1393,
+              "self_seconds": 0.070301636,
+              "cumulative_seconds": 8.082265605
+            },
+            {
+              "function": "security_middleware",
+              "file": "middleware.py",
+              "line": 142,
+              "calls": 1393,
+              "self_seconds": 0.046326625,
+              "cumulative_seconds": 8.04607944
+            },
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 1393,
+              "self_seconds": 0.096018988,
+              "cumulative_seconds": 8.000061045
+            }
+          ],
+          "allocation_size_hotspots": [
+            [
+              [
+                "<unknown>",
+                "<unknown>",
+                0
+              ],
+              5535292157
+            ],
+            [
+              [
+                "_compile_bytecode",
+                "<frozen importlib._bootstrap_external>",
+                753
+              ],
+              17605525
+            ],
+            [
+              [
+                "get_data",
+                "<frozen importlib._bootstrap_external>",
+                1187
+              ],
+              11130808
+            ]
+          ]
+        },
+        {
+          "name": "python-322877.bin",
+          "cpu_seconds": 22.221400772000028,
+          "allocated_bytes": 7071439304,
+          "allocation_count": 60268614,
+          "peak_bytes": 73987988,
+          "self_cpu": [
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 2530,
+              "self_seconds": 0.105030516,
+              "cumulative_seconds": 5.3525228590000005
+            },
+            {
+              "function": "is_asset_path",
+              "file": "web_assets.py",
+              "line": 15,
+              "calls": 6169,
+              "self_seconds": 0.08870697100000001,
+              "cumulative_seconds": 0.144952626
+            },
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 2530,
+              "self_seconds": 0.06928872900000001,
+              "cumulative_seconds": 5.509223721000001
+            }
+          ],
+          "cumulative_cpu": [
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 2530,
+              "self_seconds": 0.06928872900000001,
+              "cumulative_seconds": 5.509223721000001
+            },
+            {
+              "function": "security_middleware",
+              "file": "middleware.py",
+              "line": 142,
+              "calls": 2530,
+              "self_seconds": 0.045446884,
+              "cumulative_seconds": 5.441595642
+            },
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 2530,
+              "self_seconds": 0.105030516,
+              "cumulative_seconds": 5.3525228590000005
+            }
+          ],
+          "allocation_size_hotspots": [
+            [
+              [
+                "<unknown>",
+                "<unknown>",
+                0
+              ],
+              6924851276
+            ],
+            [
+              [
+                "_compile_bytecode",
+                "<frozen importlib._bootstrap_external>",
+                753
+              ],
+              17605525
+            ],
+            [
+              [
+                "get_data",
+                "<frozen importlib._bootstrap_external>",
+                1187
+              ],
+              11130808
+            ]
+          ]
+        },
+        {
+          "name": "python-340136.bin",
+          "cpu_seconds": 15.76607651899999,
+          "allocated_bytes": 5593313785,
+          "allocation_count": 43117991,
+          "peak_bytes": 77334452,
+          "self_cpu": [
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 2985,
+              "self_seconds": 0.094146513,
+              "cumulative_seconds": 2.709006258
+            },
+            {
+              "function": "is_asset_path",
+              "file": "web_assets.py",
+              "line": 15,
+              "calls": 5874,
+              "self_seconds": 0.07585212200000001,
+              "cumulative_seconds": 0.126022307
+            },
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 2985,
+              "self_seconds": 0.070135629,
+              "cumulative_seconds": 2.8921031480000003
+            }
+          ],
+          "cumulative_cpu": [
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 2985,
+              "self_seconds": 0.070135629,
+              "cumulative_seconds": 2.8921031480000003
+            },
+            {
+              "function": "security_middleware",
+              "file": "middleware.py",
+              "line": 142,
+              "calls": 2985,
+              "self_seconds": 0.046372376,
+              "cumulative_seconds": 2.810313592
+            },
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 2985,
+              "self_seconds": 0.094146513,
+              "cumulative_seconds": 2.709006258
+            }
+          ],
+          "allocation_size_hotspots": [
+            [
+              [
+                "<unknown>",
+                "<unknown>",
+                0
+              ],
+              5446895519
+            ],
+            [
+              [
+                "_compile_bytecode",
+                "<frozen importlib._bootstrap_external>",
+                753
+              ],
+              17605525
+            ],
+            [
+              [
+                "get_data",
+                "<frozen importlib._bootstrap_external>",
+                1187
+              ],
+              11130808
+            ]
+          ]
+        }
+      ],
+      "largest_allocation": [
+        {
+          "name": "python-322877.bin",
+          "cpu_seconds": 22.221400772000028,
+          "allocated_bytes": 7071439304,
+          "allocation_count": 60268614,
+          "peak_bytes": 73987988,
+          "self_cpu": [
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 2530,
+              "self_seconds": 0.105030516,
+              "cumulative_seconds": 5.3525228590000005
+            },
+            {
+              "function": "is_asset_path",
+              "file": "web_assets.py",
+              "line": 15,
+              "calls": 6169,
+              "self_seconds": 0.08870697100000001,
+              "cumulative_seconds": 0.144952626
+            },
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 2530,
+              "self_seconds": 0.06928872900000001,
+              "cumulative_seconds": 5.509223721000001
+            }
+          ],
+          "cumulative_cpu": [
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 2530,
+              "self_seconds": 0.06928872900000001,
+              "cumulative_seconds": 5.509223721000001
+            },
+            {
+              "function": "security_middleware",
+              "file": "middleware.py",
+              "line": 142,
+              "calls": 2530,
+              "self_seconds": 0.045446884,
+              "cumulative_seconds": 5.441595642
+            },
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 2530,
+              "self_seconds": 0.105030516,
+              "cumulative_seconds": 5.3525228590000005
+            }
+          ],
+          "allocation_size_hotspots": [
+            [
+              [
+                "<unknown>",
+                "<unknown>",
+                0
+              ],
+              6924851276
+            ],
+            [
+              [
+                "_compile_bytecode",
+                "<frozen importlib._bootstrap_external>",
+                753
+              ],
+              17605525
+            ],
+            [
+              [
+                "get_data",
+                "<frozen importlib._bootstrap_external>",
+                1187
+              ],
+              11130808
+            ]
+          ]
+        },
+        {
+          "name": "python-343943.bin",
+          "cpu_seconds": 26.978431503000014,
+          "allocated_bytes": 5681752922,
+          "allocation_count": 43625422,
+          "peak_bytes": 79550400,
+          "self_cpu": [
+            {
+              "function": "model",
+              "file": "routes/classic_model.py",
+              "line": 85,
+              "calls": 97,
+              "self_seconds": 6.69564449,
+              "cumulative_seconds": 7.207383345
+            },
+            {
+              "function": "wrapped",
+              "file": "session_runtime.py",
+              "line": 50,
+              "calls": 126,
+              "self_seconds": 2.407893954,
+              "cumulative_seconds": 6.97778437
+            },
+            {
+              "function": "send_rpc_command",
+              "file": "pi_client.py",
+              "line": 456,
+              "calls": 554,
+              "self_seconds": 0.8385111590000001,
+              "cumulative_seconds": 2.367279801
+            }
+          ],
+          "cumulative_cpu": [
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 1393,
+              "self_seconds": 0.070301636,
+              "cumulative_seconds": 8.082265605
+            },
+            {
+              "function": "security_middleware",
+              "file": "middleware.py",
+              "line": 142,
+              "calls": 1393,
+              "self_seconds": 0.046326625,
+              "cumulative_seconds": 8.04607944
+            },
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 1393,
+              "self_seconds": 0.096018988,
+              "cumulative_seconds": 8.000061045
+            }
+          ],
+          "allocation_size_hotspots": [
+            [
+              [
+                "<unknown>",
+                "<unknown>",
+                0
+              ],
+              5535292157
+            ],
+            [
+              [
+                "_compile_bytecode",
+                "<frozen importlib._bootstrap_external>",
+                753
+              ],
+              17605525
+            ],
+            [
+              [
+                "get_data",
+                "<frozen importlib._bootstrap_external>",
+                1187
+              ],
+              11130808
+            ]
+          ]
+        },
+        {
+          "name": "python-340136.bin",
+          "cpu_seconds": 15.76607651899999,
+          "allocated_bytes": 5593313785,
+          "allocation_count": 43117991,
+          "peak_bytes": 77334452,
+          "self_cpu": [
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 2985,
+              "self_seconds": 0.094146513,
+              "cumulative_seconds": 2.709006258
+            },
+            {
+              "function": "is_asset_path",
+              "file": "web_assets.py",
+              "line": 15,
+              "calls": 5874,
+              "self_seconds": 0.07585212200000001,
+              "cumulative_seconds": 0.126022307
+            },
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 2985,
+              "self_seconds": 0.070135629,
+              "cumulative_seconds": 2.8921031480000003
+            }
+          ],
+          "cumulative_cpu": [
+            {
+              "function": "cors_middleware",
+              "file": "middleware.py",
+              "line": 108,
+              "calls": 2985,
+              "self_seconds": 0.070135629,
+              "cumulative_seconds": 2.8921031480000003
+            },
+            {
+              "function": "security_middleware",
+              "file": "middleware.py",
+              "line": 142,
+              "calls": 2985,
+              "self_seconds": 0.046372376,
+              "cumulative_seconds": 2.810313592
+            },
+            {
+              "function": "auth_middleware",
+              "file": "middleware.py",
+              "line": 176,
+              "calls": 2985,
+              "self_seconds": 0.094146513,
+              "cumulative_seconds": 2.709006258
+            }
+          ],
+          "allocation_size_hotspots": [
+            [
+              [
+                "<unknown>",
+                "<unknown>",
+                0
+              ],
+              5446895519
+            ],
+            [
+              [
+                "_compile_bytecode",
+                "<frozen importlib._bootstrap_external>",
+                753
+              ],
+              17605525
+            ],
+            [
+              [
+                "get_data",
+                "<frozen importlib._bootstrap_external>",
+                1187
+              ],
+              11130808
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "invalid": {
+    "/workspace/tmp/vibes/runs/compliance/20261031/profiles-recovery-webkit/python-342478.pstat": "EOFError",
+    "/workspace/tmp/vibes/runs/compliance/20261031/profiles-recovery-webkit/python-351808.pstat": "EOFError"
+  },
+  "limitations": [
+    "Yappi/Memray competing callbacks undermine simultaneous allocation stack attribution",
+    "Two CPU files were empty/corrupt; no profiling completion acceptance"
+  ]
+}
