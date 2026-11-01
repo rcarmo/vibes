@@ -1588,10 +1588,13 @@ async def _send_message(request, data, *, send_receipt=None):
                 cmd_response["thinking_level"] = result.thinking_level
             if result.supports_thinking is not None:
                 cmd_response["supports_thinking"] = result.supports_thinking
+            if result.payload is not None:
+                cmd_response['payload'] = result.payload
             return web.json_response({
                 "user_message": user_interaction,
                 "thread_id": thread_id,
                 "command": cmd_response,
+                **({'ui_only': True} if result.payload is not None else {}),
             }, status=201)
         # Not a built-in command — fall through to forward to agent
 

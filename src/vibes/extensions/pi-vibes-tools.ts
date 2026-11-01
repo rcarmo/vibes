@@ -130,18 +130,18 @@ export default function (pi: ExtensionAPI) {
       after_row: Type.Optional(Type.Integer({ minimum: 1 })),
       context_before: Type.Optional(Type.Integer({ minimum: 0, maximum: 20 })),
       context_after: Type.Optional(Type.Integer({ minimum: 0, maximum: 20 })),
+      chat_jid: Type.Optional(Type.String({ description: 'Default is the current chat. Explicit gi:<session> or * requires the trusted single-user read policy.' })),
     }),
-    async execute(_toolCallId, params) {
+    async execute(_toolCallId, params, signal) {
       const base = process.env.VIBES_PI_TOOLS_URL;
-      if (!base) return { content: [{ type: "text", text: "Vibes message access is not configured." }] };
+      const token = process.env.VIBES_ATTACHMENT_TOKEN;
+      if (!base || !token) throw new Error('Vibes message access is not configured');
       const response = await fetch(new URL("/internal/pi-tools/messages", base), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(params),
+        method: "POST", signal,
+        headers: { "content-type": "application/json", Authorization: 'Bearer ' + token },
+        body: JSON.stringify(Object.fromEntries(Object.entries(params).filter(([, value]) => value !== null && value !== undefined))),
       });
-      if (!response.ok) {
-        return { content: [{ type: "text", text: `Vibes message access failed (${response.status}).` }] };
-      }
+      if (!response.ok) throw new Error(`Vibes message access failed (${response.status})`);
       const result = await response.json();
       const rows = result.messages || [];
       const transcript = [`Found ${rows.length} messages`, ...rows.map(row => `[${row.row_id}] ${row.sender || row.type || 'Unknown'}: ${row.content}${row.content_truncated ? '\n[content truncated]' : ''}`), result.has_more ? `More messages available; next_before_row=${result.next_before_row}` : 'End of bounded results'].join('\n');

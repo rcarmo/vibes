@@ -11,7 +11,7 @@ import aiohttp
 from pathlib import Path
 
 import aiosqlite
-from vibes.message_tools import MessageTools
+from vibes.message_tools import MessageTools, format_message_result
 from vibes.workspace_tools import WorkspaceTools
 from vibes._vendor.umcp.aioumcp import AsyncMCPServer
 
@@ -166,6 +166,12 @@ class MessagesMCP(AsyncMCPServer):
         if not self.workspace:
             raise ValueError('Workspace access not configured')
         return await asyncio.to_thread(self.workspace.read, path, offset, limit)
+
+    def _format_tool_result(self, func, result, output_schema=None):
+        formatted = super()._format_tool_result(func, result, output_schema=output_schema)
+        if func == self.messages and isinstance(result, dict):
+            formatted['content'] = [{'type': 'text', 'text': format_message_result(result)}]
+        return formatted
 
     async def messages(self, action: str, row_ids=None, query: str = '', limit: int = 10, before_row=None,
                        after_row=None, context_before: int = 0, context_after: int = 0, media_id=None, reference=None):

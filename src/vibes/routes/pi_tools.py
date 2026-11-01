@@ -12,7 +12,6 @@ def _loopback(request):
 async def messages(request):
     if not _loopback(request):
         raise web.HTTPForbidden(text='Loopback only')
-    from ..pi_client import _state
     if request.headers.get('Origin'):
         raise web.HTTPForbidden()
     from .. import agent_attachments, pi_client
@@ -31,11 +30,23 @@ async def messages(request):
         raise web.HTTPBadRequest(text='Invalid JSON')
     if not isinstance(payload, dict):
         raise web.HTTPBadRequest(text='Expected object')
-    allowed = {'action', 'row_ids', 'query', 'limit', 'before_row', 'after_row', 'context_before', 'context_after'}
+    allowed = {'action', 'row_ids', 'query', 'limit', 'before_row', 'after_row', 'context_before', 'context_after', 'chat_jid'}
     if set(payload) - allowed:
         raise web.HTTPBadRequest(text='Unsupported field')
     try:
-        result = await MessageTools((await get_db())._connection, session_id=session_id).query(
+        selected = payload.get('chat_jid')
+        if selected is None or selected == 'gi:' + session_id or selected == session_id:
+            tools = MessageTools((await get_db())._connection, session_id=session_id)
+        else:
+            if not isinstance(selected, str) or (selected != '*' and (not selected.startswith('gi:') or not selected[3:])):
+                raise ValueError('Expected gi:<session> or *')
+            # Explicit reads cannot grant workspace access. Only the existing
+            # trusted single-user policy permits cross-chat reads; custom auth
+            # has no verified cross-chat ACL and therefore fails closed.
+            if request.get('vibes.auth_configured') is not False:
+                raise web.HTTPForbidden(text='Cross-chat message access unavailable')
+            tools = MessageTools((await get_db())._connection, workspace_access=True) if selected == '*' else MessageTools((await get_db())._connection, session_id=selected[3:])
+        result = await tools.query(
             payload.get('action'), row_ids=payload.get('row_ids'), query=payload.get('query', ''),
             limit=payload.get('limit', 10), before_row=payload.get('before_row'), after_row=payload.get('after_row'),
             context_before=payload.get('context_before', 0), context_after=payload.get('context_after', 0))

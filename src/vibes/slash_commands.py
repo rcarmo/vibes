@@ -29,6 +29,7 @@ class SlashCommandResult:
     model_label: Optional[str] = None
     thinking_level: Optional[str] = None
     supports_thinking: Optional[bool] = None
+    payload: Optional[dict] = None
 
 
 @dataclass
@@ -1028,6 +1029,7 @@ async def _handle_theme(args: str) -> SlashCommandResult:
     return SlashCommandResult(
         status="success",
         message=f"Theme set to `{theme}`.",
+        payload={'action': 'theme', 'theme': theme, 'tint': None},
     )
 
 
@@ -1047,6 +1049,7 @@ async def _handle_tint(args: str) -> SlashCommandResult:
         return SlashCommandResult(
             status="success",
             message="Tint cleared (default light/dark restored).",
+            payload={'action': 'tint', 'theme': 'default', 'tint': None},
         )
 
     color = args.strip()
@@ -1059,8 +1062,17 @@ async def _handle_tint(args: str) -> SlashCommandResult:
             )
         color = hex_color
 
+    if not color.startswith('#'):
+        # Browser CSS colour names only; reject expressions/functions instead
+        # of reporting success for a value the renderer will ignore.
+        from PIL import ImageColor
+        if color.lower() not in ImageColor.colormap:
+            return SlashCommandResult(status='error', message=f'Invalid tint `{color}`.')
+        color = color.lower()
+
     await broadcast_event("ui_theme", {"theme": "default", "tint": color})
     return SlashCommandResult(
         status="success",
         message=f"Tint set to `{color}`.",
+        payload={'action': 'tint', 'theme': 'default', 'tint': color},
     )

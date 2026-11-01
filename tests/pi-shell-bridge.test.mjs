@@ -98,3 +98,22 @@ test('Plan tool preserves explicit revisions and fails closed on invalid reads',
     expect(calls).toEqual([{ action: 'read' }]);
   });
 });
+
+test('Messages bridge authenticates, preserves explicit selector and cancellation, returns transcript', async () => {
+  await withBridge(async () => {
+    const calls = [];
+    globalThis.fetch = async (url, options) => {
+      calls.push({ url: new URL(url).pathname, options, body: JSON.parse(options.body) });
+      return { ok: true, json: async () => ({ messages: [{ row_id: 7, sender: 'User', content: 'seed' }], has_more: false }) };
+    };
+    const signal = new AbortController().signal;
+    const result = await bashTool('messages').execute('messages', { action: 'search', query: 'seed', chat_jid: '*', before_row: null }, signal);
+    expect(calls[0].url).toBe('/internal/pi-tools/messages');
+    expect(calls[0].options.headers.Authorization).toBe('Bearer fixture');
+    expect(calls[0].options.signal).toBe(signal);
+    expect(calls[0].body).toEqual({ action: 'search', query: 'seed', chat_jid: '*' });
+    expect(result.content[0].text).toContain('Found 1 messages\n[7] User: seed');
+    globalThis.fetch = async () => ({ ok: false, status: 403 });
+    await expect(bashTool('messages').execute('bad', { action: 'get', row_ids: [7] })).rejects.toThrow('failed (403)');
+  });
+});

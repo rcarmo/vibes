@@ -36,8 +36,12 @@ async def test_real_stdio_process_and_thread_scope(db):
         await call('initialize', {'protocolVersion': '2025-06-18'})
         assert (await call('tools/list', {}))['result']['tools']
         result = await call('tools/call', {'name': 'messages', 'arguments': {'action': 'get', 'row_ids': [root, hidden]}})
-        data = json.loads(result['result']['content'][0]['text'])
+        transcript = result['result']['content'][0]['text']
+        data = result['result']['structuredContent']
+        assert transcript.startswith('Found 1 messages\n')
+        assert f'[{root}] user: visible' in transcript and 'hidden' not in transcript
         assert [m['row_id'] for m in data['messages']] == [root]
+        assert data['missing_row_ids'] == [hidden]
         process.stdin.close()
         await asyncio.wait_for(process.wait(), 5)
         assert process.returncode == 0
