@@ -1056,6 +1056,7 @@ export function ComposeBox({
                         </label>
                         <button
                             class="icon-btn send-btn"
+                            data-testid="send-button"
                             onClick=${handleSubmit}
                             disabled=${!canSend}
                             title="Send (Ctrl+Enter)"

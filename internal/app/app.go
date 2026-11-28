@@ -122,7 +122,9 @@ func New(cfg *config.Config) (*App, error) {
 	// Health
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"status":"ok"}`))
+		if err := json.NewEncoder(w).Encode(map[string]any{"status": "ok", "first_run_required": firstRunRequired()}); err != nil {
+			slog.Debug("health response failed", "error", err)
+		}
 	})
 
 	// API routes
@@ -452,6 +454,11 @@ func optionalAPITokenMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+func firstRunRequired() bool {
+	value := os.Getenv("VIBES_SKIP_FIRST_RUN")
+	return value != "1" && value != "true"
+}
+
 func pprofAuthHandler(h http.Handler) http.Handler {
 	return optionalAPITokenMiddleware(h)
 }
@@ -610,7 +617,8 @@ func registerPiBackend(registry *agent.Registry, cfg *config.Config, workDir str
 		registry.AddDescriptor(descriptor)
 		return
 	}
-	provider := pi.New(pi.Config{Command: piCmd, WorkDir: workDir})
+	parts := splitCommand(piCmd)
+	provider := pi.New(pi.Config{Command: parts[0], Args: parts[1:], WorkDir: workDir})
 	registry.RegisterWithDescriptor("pi", provider, descriptor)
 }
 

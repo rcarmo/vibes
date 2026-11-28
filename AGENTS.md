@@ -17,12 +17,27 @@ Rui's explicit rule: **profile and tune during pre-release tests; remove profili
 
 Guidance for coding agents working in this repository.
 
-## Restored Go parity scope — 2026-11-28
+## Go operating spec (28 November 2026)
 
-Rui restored Go development: bring Go into parity with published Python `main`
-at `7fe5521`, preserving Go source and existing uncommitted guidance. Use
-incremental backend/API/schema ports and the shared Classic fixture contract;
-do not merge the Python tree wholesale. No-agent-contact and pause rules remain.
+Follow [Vibes: Go host for ACP agents](docs/vibes-acp-core-plan.md). The first
+usable job is the tablet checklist, skill import and service search across
+Codex, Claude and Copilot. Use the spec's G0a through G3 gates in the plan
+sidebar. Python `main` at `7fe5521` is the feature comparison and stays usable;
+do not reset the restored `go` branch, merge the Python tree wholesale or write
+to the Python database.
+
+MAI Code 2 must load the workspace skill `algorithm-engineering` from
+`/workspace/.pi/skills/algorithm-engineering/SKILL.md` for implementation:
+record the editable scope, independent correctness checks, expected outcome
+and stop condition for each slice. The skill's experiment campaign requires
+explicit scope and enforceable limits; installing it does not start one. Keep
+Vibes' scratch and post-analysis disposal rules. MAI must also discover and
+use the new code-navigation MCP server on this worktree before implementation,
+checking symbol/caller results against source.
+If the server or its index is unavailable, report the blocker. Keep it separate
+from the product's `vibes mcp --stdio` interface. Preserve existing uncommitted
+work and the no-agent-contact, execution-pause and profiling rules. Real
+provider/login or custom-endpoint trials require a separately approved window.
 
 ## Project-owned scratch and safe cleanup
 
@@ -57,7 +72,7 @@ Vibes is a Go backend with an embedded Bun-built frontend:
 - Frontend source: `static/js/`, `static/css/`
 - Generated frontend bundle: `static/dist/`
 - Frontend build script: `build.js`
-- E2E tests: `tests/`
+- E2E/UX tests: `references/fixtures-vibes/suite/` (vendored; Chromium-only matrix)
 
 Always treat `static/dist/*` as generated output. Change source files first, then rebuild through the Makefile:
 
@@ -82,7 +97,7 @@ make lint          # Go vet
 make check         # lint + test + coverage
 make serve         # build and run
 make dev           # run from source for local development
-make e2e           # Playwright E2E flow
+make ux            # Vendored fixtures-vibes Chromium UX matrix
 ```
 
 If a workflow needs a raw command that is not represented in `Makefile`, prefer adding or updating a Makefile target first. Use raw `go`, `bun`, or `node` commands only for one-off diagnostics, dependency maintenance, or when explicitly requested, and mention why in your notes.
@@ -240,7 +255,7 @@ make check
 make build
 ```
 
-For changes affecting user flows, update or add Playwright tests under `tests/steps/` and `tests/features/`.
+For changes affecting user flows, update or add Playwright tests under `references/fixtures-vibes/suite/specs/`; keep shared specs and assertions unchanged. The local `ux` target runs Chromium phone/tablet/desktop.
 
 ## Repository hygiene
 

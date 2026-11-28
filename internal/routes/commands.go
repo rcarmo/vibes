@@ -33,14 +33,16 @@ type SlashCommandEnv struct {
 
 // SlashCommandResult describes the outcome of a locally handled command.
 type SlashCommandResult struct {
-	Action               string `json:"action,omitempty"`
-	Message              string `json:"message,omitempty"`
-	ModelLabel           string `json:"model_label,omitempty"`
-	ThinkingLevel        string `json:"thinking_level,omitempty"`
-	SupportsThinking     bool   `json:"supports_thinking,omitempty"`
-	UserName             string `json:"user_name,omitempty"`
-	UserAvatar           string `json:"user_avatar,omitempty"`
-	UserAvatarBackground string `json:"user_avatar_background,omitempty"`
+	Action               string         `json:"action,omitempty"`
+	Message              string         `json:"message,omitempty"`
+	ModelLabel           string         `json:"model_label,omitempty"`
+	ThinkingLevel        string         `json:"thinking_level,omitempty"`
+	SupportsThinking     bool           `json:"supports_thinking,omitempty"`
+	Payload              map[string]any `json:"payload,omitempty"`
+	UIOnly               bool           `json:"ui_only,omitempty"`
+	UserName             string         `json:"user_name,omitempty"`
+	UserAvatar           string         `json:"user_avatar,omitempty"`
+	UserAvatarBackground string         `json:"user_avatar_background,omitempty"`
 }
 
 // builtinCommands returns the list of available slash commands.
@@ -57,6 +59,8 @@ func builtinCommands() []SlashCommand {
 		{Name: "/user-github", Description: "Set name/avatar from GitHub profile", Category: "profile"},
 		{Name: "/commands", Description: "List all slash commands", Category: "system"},
 		{Name: "/clear", Description: "Clear the timeline display", Category: "system"},
+		{Name: "/theme", Description: "Show or set the UI theme", Category: "appearance"},
+		{Name: "/tint", Description: "Set or clear the UI tint", Category: "appearance"},
 		{Name: "/shell", Description: "Run a shell command (30s timeout)", Category: "tools"},
 		{Name: "/bash", Description: "Alias for /shell", Category: "tools"},
 	}
@@ -306,6 +310,43 @@ func HandleSlashCommand(msg string, env SlashCommandEnv) (*SlashCommandResult, b
 
 	case msg == "/clear":
 		result.Action = "clear"
+		return result, true
+
+	case startsWith(msg, "/theme"):
+		arg := strings.TrimSpace(msg[len("/theme"):])
+		if arg == "" || strings.EqualFold(arg, "list") {
+			result.Message = "Available themes:\n" + strings.Join(availableThemeNames(), "\n")
+			return result, true
+		}
+		if theme, ok := resolveTheme(arg); ok {
+			result.Message = "Theme set to `" + theme + "`."
+			result.Payload = map[string]any{"action": "theme", "theme": theme, "tint": nil}
+			result.UIOnly = true
+			return result, true
+		}
+		result.Message = "Unknown theme `" + arg + "`. Use `/theme list` for options."
+		return result, true
+
+	case startsWith(msg, "/tint"):
+		arg := strings.TrimSpace(msg[len("/tint"):])
+		if arg == "" {
+			result.Message = "Usage: `/tint #hex` (e.g. `/tint #3b82f6`), `/tint orange`, or `/tint off`"
+			return result, true
+		}
+		if isTintClear(arg) {
+			result.Message = "Tint cleared (default light/dark restored)."
+			result.Payload = map[string]any{"action": "tint", "theme": "default", "tint": nil}
+			result.UIOnly = true
+			return result, true
+		}
+		color, ok := normaliseTint(arg)
+		if !ok {
+			result.Message = "Invalid tint `" + arg + "`."
+			return result, true
+		}
+		result.Message = "Tint set to `" + color + "`."
+		result.Payload = map[string]any{"action": "tint", "theme": "default", "tint": color}
+		result.UIOnly = true
 		return result, true
 
 	case startsWith(msg, "/shell"):

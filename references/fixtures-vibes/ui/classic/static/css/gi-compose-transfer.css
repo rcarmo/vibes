@@ -1,0 +1,29 @@
+/* Gi transport activity: no idle height and no changes to supplied controls. */
+.gi-compose-transfer[hidden] { display: none; }
+.gi-compose-transfer { flex: 0 0 auto; padding: 4px 12px; color: var(--text-secondary); font-size: 12px; }
+.gi-compose-upload { display: flex; align-items: center; gap: 10px; }
+.gi-compose-upload progress { width: 72px; height: 4px; accent-color: var(--accent-color, #7dd3fc); }
+.gi-compose-sending { padding: 2px 0; }
+.compose-send-stack .send-btn[data-gi-sending="true"] { position: relative; }
+.compose-send-stack .send-btn[data-gi-sending="true"]::after {
+    content: ''; position: absolute; inset: -3px; border: 2px solid transparent;
+    border-top-color: currentColor; border-right-color: currentColor;
+    border-radius: 50%; animation: gi-send-pending 0.9s linear infinite; pointer-events: none;
+}
+@keyframes gi-send-pending { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .compose-send-stack .send-btn[data-gi-sending="true"]::after { animation: none; } }
+.gi-upload-cancel { color: var(--text-primary); background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 5px; min-height: 32px; padding: 4px 8px; cursor: pointer; }
+@media (pointer: coarse) { .gi-upload-cancel { min-height: 44px; } }
+/* The native input is a flex child: honour its measured inline height rather
+   than collapsing its zero flex-basis back to the minimum on long drafts. */
+.compose-box textarea { flex: 0 0 auto; }
+
+/* Host-owned codemode cards: inherit accessible theme colours, never raw HTML. */
+.codemode-card pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.codemode-card-source summary { cursor: pointer; }
+.codemode-token-keyword { color: var(--accent-color, currentColor); font-weight: 700; }
+.codemode-token-string { text-decoration: underline dotted; }
+.codemode-token-comment { font-style: italic; }
+.codemode-token-number { font-weight: 700; }
+.codemode-card-error { border-inline-start: 3px solid currentColor; padding-inline-start: .5rem; }
+.codemode-card-full-output { overflow-wrap: anywhere; }

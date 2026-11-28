@@ -175,10 +175,14 @@ func sendAgentMessage(registry *agent.Registry, database *db.DB, broker *sse.Bro
 					return
 				}
 				broker.Broadcast(sse.Event{Type: "agent_response", Data: eventData})
+				if cmd.UIOnly && cmd.Payload != nil {
+					broker.Broadcast(sse.Event{Type: "ui_theme", Data: cmd.Payload})
+				}
 				jsonResp(w, map[string]interface{}{
 					"id":      postID,
 					"status":  "command",
 					"command": cmd,
+					"ui_only": cmd.UIOnly,
 				})
 				return
 			}

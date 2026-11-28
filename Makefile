@@ -1,4 +1,4 @@
-.PHONY: help install lint lint-frontend typecheck-frontend test-frontend format test race coverage fuzz check serve dev frontend frontend-fast bundle clean clean-all build build-go build-all build-linux-amd64 build-linux-arm64 build-darwin-arm64 push test-acp fixtures-vibes e2e e2e-setup e2e-teardown
+.PHONY: help install lint lint-frontend typecheck-frontend test-frontend format test race coverage fuzz check serve dev frontend frontend-fast bundle clean clean-all build build-go build-all build-linux-amd64 build-linux-arm64 build-darwin-arm64 push test-acp fixtures-vibes ux
 
 # Canonical project root is shared; Go worktree runs are isolated below it.
 VIBES_TMP_ROOT := $(shell PROJECT=vibes bash scripts/project-tmp.sh init | sed -n 's/^PROJECT_TMP_ROOT=//p')
@@ -10,6 +10,9 @@ ifeq ($(origin PROJECT_ORIGINAL_TMPDIR),undefined)
 export PROJECT_ORIGINAL_TMPDIR := $(shell printenv TMPDIR)
 endif
 VIBES_RUN_ID ?= local-go
+UX_ARGS ?=
+FIXTURES_REPORT_ROOT ?= $(VIBES_TEST_REPORT_ROOT)
+export VIBES_TEST_REPORT_ROOT := $(VIBES_TEST_REPORT_ROOT)
 VIBES_GO_RUN := $(VIBES_TMP_ROOT)/runs/go/$(VIBES_RUN_ID)
 export TMPDIR := $(VIBES_GO_RUN)/tmp
 export TMP := $(TMPDIR)
@@ -110,49 +113,13 @@ test-acp: ## Run ACP integration test (spawns copilot/codex/claude/pi agents)
 	go run cmd/acp-test/main.go
 
 fixtures-vibes: build ## Run the shared Classic compliance suite
-	$(MAKE) -C references/fixtures-vibes PROJECT_NAME=vibes PROJECT_TMP_ROOT=$(VIBES_TMP_ROOT) deps compliance PROFILE=$(CURDIR)/tests/fixtures-vibes/profile.json
+	VIBES_GO_BINARY="$(BINARY)" VIBES_TEST_REPORT_ROOT="$(FIXTURES_REPORT_ROOT)" env -u PROJECT_TMP_ROOT $(MAKE) -C references/fixtures-vibes PROJECT_NAME=fixtures-vibes PROJECT_TMP_BASE=$(patsubst %/vibes,%,$(VIBES_TMP_ROOT)) deps compliance PROFILE=$(CURDIR)/tests/fixtures-vibes/profile.json ARGS='$(UX_ARGS)'
 
-e2e-setup: build ## Start vibes for E2E testing
-	@echo "Starting vibes for E2E tests..."
-	@VIBES_PORT=8765 VIBES_DEBUG=true \
-		$(BINARY) > $(VIBES_GO_RUN)/e2e.log 2>&1 & echo $$! > $(VIBES_GO_RUN)/e2e.pid
-	@sleep 2
-	@curl -fsS http://127.0.0.1:8765/health > /dev/null && echo "vibes ready (PID $$(cat $(VIBES_GO_RUN)/e2e.pid))" || \
-		(echo "ERROR: vibes failed to start"; cat $(VIBES_GO_RUN)/e2e.log; exit 1)
+ux: build ## Run focused vendored fixtures-vibes UX tests on Chromium
+	VIBES_GO_BINARY="$(BINARY)" VIBES_TEST_REPORT_ROOT="$(FIXTURES_REPORT_ROOT)" env -u PROJECT_TMP_ROOT $(MAKE) -C references/fixtures-vibes PROJECT_NAME=fixtures-vibes PROJECT_TMP_BASE=$(patsubst %/vibes,%,$(VIBES_TMP_ROOT)) deps suite PROFILE=$(CURDIR)/tests/fixtures-vibes/profile.json ARGS='$(UX_ARGS) --project chromium-phone --project chromium-tablet --project chromium-desktop'
 
-e2e-teardown: ## Stop the E2E vibes instance
-	@if [ -f $(VIBES_GO_RUN)/e2e.pid ]; then \
-		kill $$(cat $(VIBES_GO_RUN)/e2e.pid) 2>/dev/null || true; \
-		rm -f $(VIBES_GO_RUN)/e2e.pid; \
-		echo "vibes stopped"; \
-	fi
-
-e2e: e2e-setup ## Run Playwright E2E tests with screenshots + PDF report
-	@bunx playwright test; \
-	RET=$$?; \
-	node scripts/generate-report-pdf.mjs --output $(VIBES_TEST_REPORT_ROOT)/vibes-ux-report.pdf 2>/dev/null || true; \
-	$(MAKE) e2e-teardown; \
-	echo "Report: $(VIBES_TEST_REPORT_ROOT)/vibes-ux-report.pdf"; \
-	echo "Screenshots: $(VIBES_TEST_REPORT_ROOT)/artifacts"; \
-	exit $$RET
-
-e2e-report: ## Generate PDF report from last test run (no re-run)
-	node scripts/generate-report-pdf.mjs --output $(VIBES_TEST_REPORT_ROOT)/vibes-ux-report.pdf
-
-check: lint lint-frontend typecheck-frontend test test-frontend coverage ## Run lint + tests + coverage
-
-serve: build ## Build and run with debug logging
-	VIBES_DEBUG=true $(BINARY)
-
-dev: ## Run from source with debug logging (skips frontend build)
-	VIBES_DEBUG=true go run ./cmd/vibes/
-
-clean: ## Remove build artifacts and coverage
-	rm -f $(BINARY) $(BINARY)-* $(VIBES_GO_RUN)/coverage.out
-	go clean
-
-clean-all: clean ## Remove build artifacts, coverage, and frontend dependencies
-	rm -rf node_modules bun.lock $(STATIC_DIR)/dist
+compliance: build ## Run the full vendored fixtures-vibes Chromium matrix and report gate
+	VIBES_GO_BINARY="$(BINARY)" VIBES_TEST_REPORT_ROOT="$(FIXTURES_REPORT_ROOT)" env -u PROJECT_TMP_ROOT $(MAKE) -C references/fixtures-vibes PROJECT_NAME=fixtures-vibes PROJECT_TMP_BASE=$(patsubst %/vibes,%,$(VIBES_TMP_ROOT)) deps compliance PROFILE=$(CURDIR)/tests/fixtures-vibes/profile.json ARGS='--project chromium-phone --project chromium-tablet --project chromium-desktop'
 
 push: ## Push current branch and any tags pointing at HEAD
 	@BRANCH=$$(git rev-parse --abbrev-ref HEAD); \

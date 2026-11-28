@@ -1,0 +1,253 @@
+{
+  "runtime": "piclaw",
+  "fixturesVibes": "v0.1.0-rc.14",
+  "skips": [
+    {
+      "id": "@ux-shared-031",
+      "reason": "known-defect",
+      "detail": "Web agent text is HTML-escaped at store time (formatOutbound, deliberate); renderSvgFences runs before entity decoding, so agent-authored svg fences never reach the sanitiser and the source fallback shows literal &lt;svg. User-authored fences render (see @ux-original-029).",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1505"
+    },
+    {
+      "id": "@ux-original-030",
+      "reason": "known-defect",
+      "detail": "After a failed Steer the warning shows but the item stays hidden until reload; /agent/queue-state still lists it and it is delivered after the turn. Failed 6/6 projects in one run, 4/6 in the rc.11 full run.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1506",
+      "intermittent": true
+    },
+    {
+      "id": "@ux-chat-lifecycle-002",
+      "reason": "known-defect",
+      "intermittent": true,
+      "detail": "The drafting agent_status ('Writing response...') arrives over SSE but is sometimes not rendered; Draft/Thoughts panes are, and a reload shows the status. Timing-dependent: WebKit desktop 3/6 to 5/6 runs; also seen once on Chromium tablet with four suites loading the host.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1507"
+    },
+    {
+      "id": "@ux-shared-032",
+      "reason": "known-defect",
+      "intermittent": true,
+      "detail": "After a rejected Return, Cancel or Steer the failure shows but the item stays hidden until reload while /agent/queue-state still lists it (Return then risks a duplicate send). Same cause as @ux-original-030; the Steer path does not fail on every run.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1506"
+    },
+    {
+      "id": "@ux-shared-001",
+      "reason": "known-defect",
+      "detail": "Escape from a focused menu item closes the workspace menu but leaves focus on document.body (all six projects); pointer dismissal passes.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1509"
+    },
+    {
+      "id": "@ux-shared-033",
+      "reason": "known-defect",
+      "detail": "Fenced code 'a < b && c > d' renders and copies as 'a <b> d' in user and agent posts (restoreAllowedHtmlTags turns it into a <b> tag; piclaw#1511). Copy message on agent posts copies HTML-escaped stored text ('a &lt; b'; piclaw#1505).",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1511"
+    },
+    {
+      "id": "@ux-shared-005",
+      "reason": "known-defect",
+      "detail": "Already-prevented and repeated keydowns on timeline content open Quick actions (no defaultPrevented/repeat check); whitespace, composing and modified keys are ignored correctly. All six projects.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1513"
+    },
+    {
+      "id": "@ux-shared-023",
+      "reason": "known-defect",
+      "detail": "Intermittent: after an SSE reconnect and Stop with a queued follow-up, the next turn can run with no Stop button, Draft or status (stale terminal state applied to the newer turn). Seen in Chromium tablet and WebKit phone/tablet/desktop; passes in other runs.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1519",
+      "intermittent": true
+    },
+    {
+      "id": "@ux-chat-lifecycle-003",
+      "reason": "known-defect",
+      "projects": [
+        "webkit-phone",
+        "webkit-tablet",
+        "webkit-desktop"
+      ],
+      "detail": "Intermittent in WebKit: the Output status pane is sometimes not rendered although the event arrives (7/20 isolated runs for chat-lifecycle-007/008; persists with the EventSource confirmed open). Same rendering defect as @ux-chat-lifecycle-002.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1507",
+      "intermittent": true
+    },
+    {
+      "id": "@ux-chat-lifecycle-007",
+      "reason": "known-defect",
+      "detail": "Intermittent: the held turn's Draft pane is sometimes not rendered although the event arrives. WebKit: 7/20 isolated runs (chat-lifecycle-007/008), persisting with the EventSource confirmed open. Chromium: seen once (chromium-tablet) in the 792-test rc.16 gate run, 0/10 isolated. Same rendering defect as @ux-chat-lifecycle-002.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1507",
+      "intermittent": true
+    },
+    {
+      "id": "@ux-chat-lifecycle-008",
+      "reason": "known-defect",
+      "projects": [
+        "webkit-phone",
+        "webkit-tablet",
+        "webkit-desktop"
+      ],
+      "detail": "Intermittent in WebKit: the running-tool status line is sometimes not rendered although the event arrives (7/20 isolated runs for chat-lifecycle-007/008; persists with the EventSource confirmed open). Same rendering defect as @ux-chat-lifecycle-002.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1507",
+      "intermittent": true
+    },
+    {
+      "id": "@ux-shared-015",
+      "reason": "known-defect",
+      "detail": "Intermittent: the Stop button after reloading a page with a running turn is sometimes not rendered although the event arrives. WebKit: 7/20 isolated runs (chat-lifecycle-007/008 family). Chromium: seen once (chromium-phone, @ux-original-015) in the 792-test rc.16 gate run. Same rendering defect as @ux-chat-lifecycle-002.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1507",
+      "intermittent": true
+    },
+    {
+      "id": "@ux-original-015",
+      "reason": "known-defect",
+      "detail": "Same body and defect as @ux-shared-015. Intermittent: the Stop button after reloading a page with a running turn is sometimes not rendered although the event arrives. WebKit: 7/20 isolated runs (chat-lifecycle-007/008 family). Chromium: seen once (chromium-phone, @ux-original-015) in the 792-test rc.16 gate run. Same rendering defect as @ux-chat-lifecycle-002.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1507",
+      "intermittent": true
+    },
+    {
+      "id": "@ux-original-005",
+      "reason": "known-defect",
+      "detail": "Same body and defect as @ux-shared-005. Already-prevented and repeated keydowns on timeline content open Quick actions (no defaultPrevented/repeat check); whitespace, composing and modified keys are ignored correctly. All six projects.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1513"
+    },
+    {
+      "id": "@ux-original-023",
+      "reason": "known-defect",
+      "detail": "Same body and defect as @ux-shared-023. Intermittent: after an SSE reconnect and Stop with a queued follow-up, the next turn can run with no Stop button, Draft or status (stale terminal state applied to the newer turn). Seen in Chromium tablet and WebKit phone/tablet/desktop; passes in other runs.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1519",
+      "intermittent": true
+    },
+    {
+      "id": "@ux-original-027",
+      "reason": "known-defect",
+      "projects": [
+        "webkit-phone",
+        "webkit-tablet",
+        "webkit-desktop"
+      ],
+      "detail": "Same body and defect as @ux-chat-lifecycle-003. Intermittent in WebKit: the Output status pane is sometimes not rendered although the event arrives (7/20 isolated runs for chat-lifecycle-007/008; persists with the EventSource confirmed open). Same rendering defect as @ux-chat-lifecycle-002.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1507",
+      "intermittent": true
+    },
+    {
+      "id": "@ux-compaction-001",
+      "reason": "known-defect",
+      "detail": "Intermittent: after manual compaction starts from the context meter, the client drops its compacting state (meter label, elapsed time and the Stop control) about 30 ms after showing it, while the summary request is still running. Observed: 3/5 isolated chromium-desktop runs; 14/18 across @ux-compaction-001..003 in a six-project run.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1522",
+      "intermittent": true
+    },
+    {
+      "id": "@ux-compaction-002",
+      "reason": "known-defect",
+      "detail": "Intermittent: after manual compaction starts from the context meter, the client drops its compacting state (meter label, elapsed time and the Stop control) about 30 ms after showing it, while the summary request is still running. Observed: 3/5 isolated chromium-desktop runs; 14/18 across @ux-compaction-001..003 in a six-project run.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1522",
+      "intermittent": true
+    },
+    {
+      "id": "@ux-compaction-003",
+      "reason": "known-defect",
+      "detail": "Intermittent: after manual compaction starts from the context meter, the client drops its compacting state (meter label, elapsed time and the Stop control) about 30 ms after showing it, while the summary request is still running. Observed: 3/5 isolated chromium-desktop runs; 14/18 across @ux-compaction-001..003 in a six-project run.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1522",
+      "intermittent": true
+    },
+    {
+      "id": "@ux-context-004",
+      "reason": "known-defect",
+      "detail": "Intermittent: after manual compaction starts from the context meter, the client drops its compacting state (meter label, elapsed time and the Stop control) about 30 ms after showing it, while the summary request is still running. Observed: 3/5 isolated chromium-desktop runs; 14/18 across @ux-compaction-001..003 in a six-project run.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1522",
+      "intermittent": true
+    },
+    {
+      "id": "@ux-compaction-008",
+      "reason": "known-defect",
+      "detail": "An unknown model in the model command ('/model fixture/nope-…') is rejected by the server (command.status 'error', 'Model not found') but the client shows no error; the model is correctly left unchanged. All six projects.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1521"
+    },
+    {
+      "id": "@ux-workspace-018",
+      "reason": "known-defect",
+      "detail": "Reload and Overwrite work; Save copy always fails with 'Save copy failed: File not found' (onSaveCopy updates a file that does not exist) and writes no copy.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1524"
+    },
+    {
+      "id": "@ux-workspace-019",
+      "reason": "known-defect",
+      "detail": "Save completion ignores edits typed while the write was pending: Chromium keeps the text but marks the tab clean; WebKit reverts the editor to the saved text.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1526"
+    },
+    {
+      "id": "@ux-terminal-006",
+      "reason": "known-defect",
+      "projects": [
+        "webkit-desktop"
+      ],
+      "detail": "WebKit: after the terminal pop-out window closes, the terminal never returns to the original window (3/3 runs; Chromium returns it within a second).",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1531"
+    },
+    {
+      "id": "@ux-keychain-004",
+      "reason": "known-defect",
+      "projects": [
+        "chromium-phone",
+        "webkit-phone",
+        "webkit-tablet"
+      ],
+      "detail": "Phone/WebKit-tablet widths: the keychain row's Delete control cannot be tapped (its table cell takes the hit), so deletion cannot be confirmed.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1538"
+    },
+    {
+      "id": "@ux-shell-env-002",
+      "reason": "capability-absent",
+      "capability": "@cap-windows-shell",
+      "detail": "The reference instance runs on Linux; Windows shell detection is specified from Piclaw 3.2.5 source (tracked-bash.ts)."
+    },
+    {
+      "id": "@ux-shell-env-007",
+      "reason": "capability-absent",
+      "capability": "@cap-windows-shell",
+      "detail": "The reference instance runs on Linux; Windows shell detection is specified from Piclaw 3.2.5 source (tracked-bash.ts)."
+    },
+    {
+      "id": "@ux-reconnect-001",
+      "reason": "known-defect",
+      "intermittent": true,
+      "detail": "When the SSE stream drops within about 0.5 s of a send, the post-send /agent/status refresh lands after the disconnect and restores the Draft, Thoughts and status while disconnected (Chromium tablet, once in one full run).",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1551"
+    },
+    {
+      "id": "@ux-chat-lifecycle-006",
+      "reason": "known-defect",
+      "intermittent": true,
+      "detail": "On WebKit desktop the live panel sometimes never renders: no Draft, Thoughts or status for 10 s while the stream is open and the turn is held (2 of about 4 runs inside longer sequences, 0 of 8 alone). Same WebKit-desktop live-rendering defect as @ux-chat-lifecycle-002.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1507",
+      "projects": [
+        "webkit-desktop"
+      ]
+    },
+    {
+      "id": "@ux-original-018",
+      "reason": "known-defect",
+      "intermittent": true,
+      "projects": [
+        "webkit-phone"
+      ],
+      "detail": "After a rejected removal the warning shows but the row stays hidden (queue expected b,a,c; shown b,a) while /agent/queue-state still lists it. Same cause as @ux-shared-032; once in one full run.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1506"
+    },
+    {
+      "id": "@ux-theme-008",
+      "reason": "known-defect",
+      "intermittent": true,
+      "projects": [
+        "chromium-tablet"
+      ],
+      "detail": "A /theme command sent while the chat's session was being evicted from the pool was handled with hasCommand=false and never answered; once in one full run.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1559"
+    },
+    {
+      "id": "@ux-thoughts-005",
+      "reason": "known-defect",
+      "intermittent": true,
+      "projects": [
+        "webkit-desktop"
+      ],
+      "detail": "On WebKit desktop the live Thoughts panel never rendered while the turn was held, so its disclosure control could not be used. Same WebKit-desktop live-rendering defect as @ux-chat-lifecycle-002/006; once in one full run.",
+      "issue": "https://github.com/rcarmo/piclaw/issues/1507"
+    }
+  ]
+}

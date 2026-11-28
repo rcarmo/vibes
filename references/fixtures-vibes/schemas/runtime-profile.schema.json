@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/rcarmo/fixtures-vibes/schemas/runtime-profile.schema.json",
+  "title": "fixtures-vibes runtime profile",
+  "description": "Data a runtime supplies so the shared compliance suite can start, reach and reset it. Profiles carry no assertions and no scenario-specific branching.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "runtime",
+    "version",
+    "readiness",
+    "session",
+    "capabilities"
+  ],
+  "properties": {
+    "runtime": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "Stable runtime name, e.g. piclaw, gi, vibes-python, tau-prime."
+    },
+    "version": {
+      "type": "string",
+      "description": "Runtime commit or release under test."
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prepare",
+        "start"
+      ],
+      "description": "Shell commands run by the suite. Each receives FIXTURES_ROOT (fresh temp dir), FIXTURES_PORT, FIXTURE_MODEL_URL (OpenAI-compatible base URL), FIXTURE_MODEL_ID.",
+      "properties": {
+        "prepare": {
+          "type": "string",
+          "description": "Create fresh store/workspace/config under FIXTURES_ROOT pointing the model provider at FIXTURE_MODEL_URL."
+        },
+        "start": {
+          "type": "string",
+          "description": "Start the server in the foreground; the suite owns the process."
+        },
+        "reset": {
+          "type": "string",
+          "description": "Optional: restore a clean state between scenarios without restarting. Default: stop, prepare, start."
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "readiness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer",
+          "default": 200
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "default": 30000
+        }
+      }
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "open"
+      ],
+      "description": "How the suite reaches a usable chat session through the runtime's public interface.",
+      "properties": {
+        "create": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "path"
+          ],
+          "properties": {
+            "method": {
+              "enum": [
+                "POST",
+                "PUT"
+              ]
+            },
+            "path": {
+              "type": "string"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "body": {},
+            "idField": {
+              "type": "string",
+              "description": "JSON pointer-ish dotted path to the new session id in the response."
+            }
+          }
+        },
+        "open": {
+          "type": "string",
+          "description": "URL path template to open a session, e.g. '/' or '/?session={id}'."
+        },
+        "actionsPerMinute": {
+          "type": "integer",
+          "minimum": 4,
+          "description": "The runtime's rate limit on session actions (create, archive, restore) per sliding minute, if any. The suite paces session creation below it and keeps room for archive and restore through the UI."
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "none",
+            "bearer",
+            "cookie"
+          ]
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^@cap-[a-z0-9-]+$"
+      },
+      "uniqueItems": true,
+      "description": "Capabilities from capabilities.json this runtime claims. Scenarios requiring an unclaimed capability must appear in the skips file."
+    },
+    "skips": {
+      "type": "string",
+      "description": "Path (relative to the profile) of the skips file."
+    },
+    "selectors": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Only where markup cannot match the canonical role/name selector. Keys are canonical selector names from the suite."
+    },
+    "routes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Only for HTTP routes the suite must call directly (seeding through public API). Keys are canonical route names."
+    },
+    "external": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "baseUrl",
+        "modelControlUrl"
+      ],
+      "description": "Already-running instance (e.g. the shared Piclaw reference). The suite cannot restart it, so isolation uses fresh sessions and model reset only when the instance is idle.",
+      "properties": {
+        "baseUrl": {
+          "type": "string",
+          "format": "uri"
+        },
+        "modelControlUrl": {
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "tools": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "propertyNames": {
+        "enum": [
+          "shell",
+          "activate",
+          "openFile"
+        ]
+      },
+      "description": "Optional map from canonical tool names used by specs to the runtime's tool names. 'shell' runs a POSIX shell command with a 'command' string argument (default 'bash'). 'activate', when set, names a tool taking {\"names\": [...]} that must be called before using tools that are not active by default."
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "button"
+      ],
+      "properties": {
+        "button": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Regular expression for the accessible name of the control that approves a pending fixture tool call, e.g. '^Allow '."
+        }
+      },
+      "description": "Opt-in for runtimes whose tool calls always wait for user approval and cannot be pre-approved by configuration. The suite clicks the matching control whenever it appears."
+    },
+    "commands": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "setAgentAvatar": {
+          "type": "string",
+          "pattern": "\\{source\\}",
+          "description": "Composer text that sets the agent avatar; {source} is replaced by a data:image/png;base64 URL."
+        },
+        "clearAgentAvatar": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Composer text that restores the default agent avatar."
+        },
+        "selectModel": {
+          "type": "string",
+          "pattern": "\\{model\\}",
+          "description": "Composer text of the native model command; {model} is replaced by a fixture model ID (fixture-1, fixture-2) or by an unknown ID."
+        }
+      },
+      "description": "Composer commands the suite types to seed runtime settings that have no shared API, or that a scenario exercises. Required for the capabilities that use them (@cap-agent-avatar: setAgentAvatar/clearAgentAvatar; @cap-compaction: selectModel)."
+    },
+    "rateLimit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "perMinute"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Regular expression for the URL path of rate-limited writes."
+        },
+        "perMinute": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Maximum matching writes per sliding minute."
+        }
+      },
+      "description": "Pace browser writes to a known rate limit instead of hitting it; rate limits are not under test."
+    },
+    "compaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "summaries"
+      ],
+      "properties": {
+        "when": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Case-insensitive regex that identifies the runtime's summary requests to the model (matched against system and user text)."
+        },
+        "summaries": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Reply text for each summary request of one compaction, in order, in the format the runtime accepts. A literal \\\\n is a newline."
+        }
+      },
+      "description": "How the fixture model answers this runtime's compaction summary requests (@cap-compaction). Defaults to one plain summary for any request."
+    },
+    "keychain": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "masterPassword": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Password that unlocks keychain reveal in Settings (test instances only)."
+        }
+      },
+      "description": "Keychain settings needed by the keychain specs."
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "lifecycle"
+      ]
+    },
+    {
+      "required": [
+        "external"
+      ]
+    }
+  ]
+}

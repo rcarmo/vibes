@@ -1,0 +1,284 @@
+/* Gi-owned scaffold from Piclaw 70d33bc93 classic/css/settings.css lines 1-175 (MIT). */
+/* Settings dialog — floating overlay */
+.settings-portal {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    /* Must stay above workspace/editor drag previews and tab context menus. */
+    z-index: 12000;
+}
+
+.settings-dialog-backdrop {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 12000;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: settings-fade-in 0.15s ease-out;
+}
+
+@keyframes settings-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+.settings-dialog {
+    width: min(1120px, 96vw);
+    height: min(720px, 90vh);
+    background: var(--bg-primary, #fff);
+    border: 1px solid var(--border-color, rgba(128,128,128,0.2));
+    border-radius: 12px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3), 0 0 0 1px rgba(0,0,0,0.05);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: settings-slide-up 0.2s ease-out;
+}
+
+.settings-dialog-compact .settings-nav {
+    width: 168px;
+    min-width: 168px;
+}
+
+.settings-dialog-compact .settings-content {
+    padding: 16px 18px;
+}
+
+.settings-dialog-narrow .settings-dialog-body {
+    flex-direction: column;
+}
+
+.settings-dialog-narrow .settings-nav {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    max-height: 54px;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: none;
+    border-bottom: 1px solid var(--border-color, rgba(128,128,128,0.2));
+    flex-shrink: 0;
+}
+
+.settings-dialog-narrow .settings-nav-item {
+    width: auto;
+    flex: 0 0 auto;
+    padding: 6px 10px;
+    border: 1px solid var(--border-color, rgba(128,128,128,0.18));
+    border-radius: 999px;
+    background: var(--bg-primary);
+}
+
+.settings-dialog-narrow .settings-nav-separator {
+    display: none;
+}
+
+.settings-dialog-narrow .settings-content {
+    padding: 14px;
+}
+
+@keyframes settings-slide-up {
+    from { transform: translateY(16px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+.settings-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border-color, rgba(128,128,128,0.2));
+    background: var(--bg-secondary, var(--bg-primary));
+    border-radius: 12px 12px 0 0;
+    flex-shrink: 0;
+}
+
+.settings-dialog-title {
+    font-size: 1.05em;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.settings-dialog-close {
+    width: 28px; height: 28px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 1.1em;
+    cursor: pointer;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s, color 0.15s;
+}
+
+.settings-dialog-close:hover {
+    background: var(--bg-hover, rgba(128,128,128,0.15));
+    color: var(--text-primary);
+}
+
+.settings-dialog-body {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+}
+
+.settings-nav {
+    width: 190px; min-width: 190px;
+    border-right: 1px solid var(--border-color, rgba(128,128,128,0.2));
+    padding: 12px 0;
+    overflow-y: auto;
+    background: var(--bg-secondary, var(--bg-primary));
+}
+
+.settings-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 16px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.88em;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.15s, color 0.15s;
+}
+
+.settings-nav-item:hover {
+    background: var(--bg-hover, rgba(128,128,128,0.1));
+    color: var(--text-primary);
+}
+
+.settings-nav-item.active {
+    background: color-mix(in srgb, var(--accent-color, #1d9bf0) 12%, transparent);
+    color: var(--accent-color, #1d9bf0);
+    font-weight: 600;
+}
+
+.settings-nav-icon {
+    display: flex;
+    align-items: center;
+    width: 20px;
+    flex-shrink: 0;
+}
+
+.settings-nav-icon svg { width: 16px; height: 16px; }
+
+.settings-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 28px;
+}
+/* Gi's smaller capability set and browser-native form controls. */
+.settings-content { min-width: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+.settings-content h2 { font-size: 1.1em; margin: 0 0 14px; }
+.settings-content p { font-size: .9em; margin: 10px 0; }
+.settings-content label { display: block; margin: 16px 0; }
+.settings-content input, .settings-content select { display: block; box-sizing: border-box; width: 100%; max-width: 100%; margin-top: 6px; }
+.settings-content input, .settings-content select, .settings-content button { padding: 7px 10px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; }
+.settings-content button { cursor: pointer; }
+.settings-content button:disabled { opacity: .5; cursor: default; }
+.settings-content [role="alert"] { color: var(--danger-color, #e55); }
+.gi-settings-values { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr); gap: 10px 16px; font-size: .9em; }
+.gi-settings-values dt { color: var(--text-secondary); }
+.gi-settings-values dd { margin: 0; }
+@media (max-width: 720px) {
+    .settings-dialog-body { flex-direction: column; }
+    .settings-nav { width: auto; min-width: 0; display: flex; flex-shrink: 0; padding: 8px; border-right: 0; border-bottom: 1px solid var(--border-color); }
+    .settings-nav-item { width: auto; border-radius: 6px; }
+    .settings-content { padding: 14px; }
+}
+.settings-content input.gi-policy-checkbox { display: inline-block; width: auto; margin: 0 8px 0 0; }
+
+/* Pinned Piclaw settings.css header filter; min-width permits narrow dialogs. */
+.settings-header-filter {
+    flex: 1;
+    min-width: 0;
+    max-width: 320px;
+    padding: 5px 10px;
+    margin: 0 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 12px;
+    outline: none;
+}
+.settings-header-filter:focus { border-color: var(--accent-color); }
+.settings-dialog-narrow .settings-header-filter { max-width: none; min-height: 44px; }
+
+.gi-authentication-pane { min-width: 0; }
+.gi-authentication-pane p, .gi-passkey-row { overflow-wrap: anywhere; }
+.gi-authentication-pane button { min-height: 36px; margin: 4px 6px 4px 0; }
+.gi-authentication-pane label { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
+.gi-authentication-pane input { width: 100%; max-width: 420px; box-sizing: border-box; padding: 8px; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color); }
+.gi-passkey-list { list-style: none; padding: 0; }
+.gi-passkey-row { display: flex; flex-direction: column; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--border-color); }
+.gi-passkey-row small { color: var(--text-secondary); }
+.gi-passkey-confirm, .gi-passkey-edit { border: 1px solid var(--border-color); padding: 10px; }
+@media(max-width: 600px) { .gi-authentication-pane button { min-height: 44px; } }
+/* Settings → Keychain (gi-settings-keychain.ts). */
+.gi-keychain-toolbar { display: flex; gap: 8px; align-items: center; }
+.settings-content .gi-keychain-toolbar input { margin-top: 0; flex: 1; }
+.settings-content .gi-keychain-toolbar button { flex: none; }
+.gi-keychain-count { color: var(--text-secondary); }
+.gi-keychain-add { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; margin: 12px 0; align-items: start; }
+.settings-content .gi-keychain-add input, .settings-content .gi-keychain-add select { margin-top: 0; }
+.gi-keychain-add textarea { box-sizing: border-box; width: 100%; padding: 7px 10px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; resize: vertical; }
+.gi-keychain-table-wrap { overflow-x: auto; }
+.gi-keychain-table { width: 100%; border-collapse: collapse; font-size: .9em; }
+.gi-keychain-table th { text-align: left; color: var(--text-secondary); font-weight: 500; }
+.gi-keychain-table th, .gi-keychain-table td { padding: 6px 8px; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+.gi-keychain-name { word-break: break-all; }
+.gi-keychain-type { padding: 1px 6px; border: 1px solid var(--border-color); border-radius: 999px; font-size: .85em; }
+.gi-keychain-actions { white-space: nowrap; }
+.settings-content .gi-keychain-actions button { padding: 3px 8px; margin-left: 4px; }
+.gi-keychain-detail td { background: var(--bg-secondary); }
+.settings-content .gi-keychain-detail label { margin: 4px 0 8px; }
+.gi-keychain-field { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+.gi-keychain-field code { word-break: break-all; }
+.gi-keychain-empty { color: var(--text-secondary); }
+.gi-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.settings-dialog-narrow .gi-keychain-add { grid-template-columns: minmax(0, 1fr); }
+.settings-dialog-narrow .gi-keychain-table thead { display: none; }
+.settings-dialog-narrow .gi-keychain-table tr { display: block; border-bottom: 1px solid var(--border-color); }
+.settings-dialog-narrow .gi-keychain-table td { display: block; border: 0; padding: 3px 4px; }
+.settings-dialog-narrow .gi-keychain-actions { white-space: normal; }
+
+/* Appearance pane (after Piclaw 3.2.5 settings.css): preset radios, tint picker, output padding. */
+.settings-content .settings-appearance input[type="radio"],
+.settings-content .settings-appearance input[type="color"],
+.settings-content .settings-appearance input[type="range"] { display: inline-block; width: auto; margin: 0; padding: 0; cursor: pointer; }
+.settings-tint-row, .settings-output-pad-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; margin: 0 0 12px; border: 1px solid var(--border-color); border-radius: 8px; }
+.settings-tint-label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.settings-tint-picker, .settings-output-pad-control { display: flex; align-items: center; gap: 8px; }
+.settings-content .settings-tint-picker input[type="color"] { width: 32px; height: 24px; border: 1px solid var(--border-color); border-radius: 4px; background: none; }
+.settings-content .settings-tint-clear { padding: 0 6px; line-height: 20px; }
+.settings-tint-hex { font-family: var(--font-mono, monospace); font-size: 0.85em; color: var(--text-secondary); min-width: 60px; }
+.settings-output-pad-label { display: flex; flex-direction: column; gap: 2px; }
+.settings-content .settings-output-pad-control input[type="range"] { width: 140px; }
+.settings-content .settings-output-pad-number { display: inline-block; width: 64px; margin: 0; }
+.settings-theme-table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+.settings-theme-table th, .settings-theme-table td { padding: 6px 8px; text-align: left; }
+.settings-theme-table th:first-child, .settings-theme-table td:first-child { width: 32px; text-align: center; }
+.settings-theme-table tbody tr:hover { background: var(--bg-hover, rgba(128,128,128,0.06)); }
+.settings-theme-table .settings-row-active { background: color-mix(in srgb, var(--accent-color) 10%, transparent); }
+.gi-theme-previews { display: flex; flex-direction: column; gap: 4px; }
+.gi-theme-preview { display: flex; align-items: center; gap: 6px; }
+.gi-theme-preview > .settings-hint { min-width: 30px; font-size: 0.75em; }
+.gi-theme-palette { display: flex; width: 144px; height: 20px; overflow: hidden; border: 1px solid var(--border-color); border-radius: 4px; }
+.gi-theme-palette > span { flex: 1 1 0; min-width: 0; }
+@media (max-width: 480px) {
+    .settings-theme-table th, .settings-theme-table td { padding: 6px 4px; }
+    .gi-theme-palette { width: 96px; }
+}
+
+/* Output padding (Piclaw 3.2.5 --output-pad) around timeline posts; phones keep the base padding, as in Piclaw. */
+@media (min-width: 640px) {
+    .post { padding: calc(var(--spacing-sm) + var(--output-pad, 0px)) calc(var(--spacing-md) + var(--output-pad, 0px)); }
+}

@@ -1,6 +1,6 @@
 {
   "runtime": "vibes-go",
-  "fixturesVibes": "v0.1.0-rc.16",
+  "fixturesVibes": "v0.3.0",
   "skips": [
     {
       "id": "@ux-chat-lifecycle-001",
@@ -106,27 +106,27 @@
     },
     {
       "id": "@ux-shared-009",
-      "reason": "capability-absent",
-      "capability": "@cap-plan-sidebar",
-      "detail": "The retained Go runtime has no Plan sidebar."
+      "reason": "not-implemented",
+      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
+      "issue": "https://github.com/rcarmo/vibes/issues/19"
     },
     {
       "id": "@ux-shared-010",
-      "reason": "capability-absent",
-      "capability": "@cap-plan-sidebar",
-      "detail": "The retained Go runtime has no Plan sidebar."
+      "reason": "not-implemented",
+      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
+      "issue": "https://github.com/rcarmo/vibes/issues/19"
     },
     {
       "id": "@ux-shared-011",
-      "reason": "capability-absent",
-      "capability": "@cap-plan-sidebar",
-      "detail": "The retained Go runtime has no Plan sidebar."
+      "reason": "not-implemented",
+      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
+      "issue": "https://github.com/rcarmo/vibes/issues/19"
     },
     {
       "id": "@ux-shared-012",
-      "reason": "capability-absent",
-      "capability": "@cap-plan-sidebar",
-      "detail": "The retained Go runtime has no Plan sidebar or session-scoped plan tool."
+      "reason": "not-implemented",
+      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
+      "issue": "https://github.com/rcarmo/vibes/issues/19"
     },
     {
       "id": "@ux-original-007",
@@ -142,27 +142,27 @@
     },
     {
       "id": "@ux-original-009",
-      "reason": "capability-absent",
-      "capability": "@cap-plan-sidebar",
-      "detail": "The retained Go runtime has no Plan sidebar."
+      "reason": "not-implemented",
+      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
+      "issue": "https://github.com/rcarmo/vibes/issues/19"
     },
     {
       "id": "@ux-original-010",
-      "reason": "capability-absent",
-      "capability": "@cap-plan-sidebar",
-      "detail": "The retained Go runtime has no Plan sidebar."
+      "reason": "not-implemented",
+      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
+      "issue": "https://github.com/rcarmo/vibes/issues/19"
     },
     {
       "id": "@ux-original-011",
-      "reason": "capability-absent",
-      "capability": "@cap-plan-sidebar",
-      "detail": "The retained Go runtime has no Plan sidebar."
+      "reason": "not-implemented",
+      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
+      "issue": "https://github.com/rcarmo/vibes/issues/19"
     },
     {
       "id": "@ux-original-012",
-      "reason": "capability-absent",
-      "capability": "@cap-plan-sidebar",
-      "detail": "The retained Go runtime has no Plan sidebar or checklist progress surface."
+      "reason": "not-implemented",
+      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
+      "issue": "https://github.com/rcarmo/vibes/issues/19"
     },
     {
       "id": "@ux-original-029",

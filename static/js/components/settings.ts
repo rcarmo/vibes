@@ -470,8 +470,24 @@ export function FirstRunWizard({ onComplete }: FirstRunWizardProps) {
     const [agentName, setAgentName] = useState('');
     const [testing, setTesting] = useState(false);
     const [testResult, setTestResult] = useState(null as TestResult | null);
+    const [required, setRequired] = useState(!localStorage.getItem(OOBE_KEY));
 
-    if (localStorage.getItem(OOBE_KEY)) return null;
+    useEffect(() => {
+        if (!required) return;
+        const controller = new AbortController();
+        fetch('/health', {signal: controller.signal})
+            .then(response => response.ok ? response.json() : null)
+            .then((data: any) => {
+                if (data?.first_run_required === false) {
+                    localStorage.setItem(OOBE_KEY, '1');
+                    setRequired(false);
+                }
+            })
+            .catch(() => {});
+        return () => controller.abort();
+    }, [required]);
+
+    if (!required) return null;
 
     const handleTest = async () => {
         setTesting(true);
@@ -497,6 +513,7 @@ export function FirstRunWizard({ onComplete }: FirstRunWizardProps) {
             saveSettings(settings);
         }
         localStorage.setItem(OOBE_KEY, '1');
+        setRequired(false);
         onComplete?.();
     };
 

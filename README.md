@@ -1,5 +1,7 @@
 # Vibes
 
+For work on the `go` branch, start with the [ACP host operating spec](docs/vibes-acp-core-plan.md). It defines the tablet workflow and the checks required for Codex, Claude and Copilot. Historical backend checks below do not qualify the new thread-owned sessions or MCP tools.
+
 [![UX Tests](https://github.com/rcarmo/vibes/actions/workflows/ux-tests.yml/badge.svg)](https://github.com/rcarmo/vibes/actions/workflows/ux-tests.yml)
 [![CI](https://github.com/rcarmo/vibes/actions/workflows/ci.yml/badge.svg)](https://github.com/rcarmo/vibes/actions/workflows/ci.yml)
 
@@ -394,14 +396,11 @@ vibes/
 │   │   ├── panes/                    # Popout editor
 │   │   └── vendor/                   # Vendored Preact, CodeMirror, KaTeX
 │   └── fonts/                        # KaTeX math fonts
-├── tests/features/*.feature          # BDD user stories (Gherkin)
-├── tests/steps/*.spec.mjs            # Playwright implementations (46 scenarios)
 ├── config/endpoints.json             # Custom action definitions
 ├── docs/                             # Protocol and integration docs
 ├── embed.go                          # //go:embed all:static
 ├── Dockerfile                        # Multi-stage: builder → scratch
-├── Makefile                          # build, test, fuzz, lint, e2e, cross-compile
-├── playwright.config.mjs
+├── Makefile                          # build, test, fuzz, lint, UX matrix, cross-compile
 ├── go.mod / go.sum
 ├── GO_PORT.md                        # Architecture deep-dive
 └── LICENSE                           # MIT
@@ -464,7 +463,7 @@ make coverage        # Coverage report
 make fuzz            # All 9 fuzz targets
 make check           # lint + test + coverage
 make test-acp        # Verify ACP agent handshakes
-make e2e             # Playwright BDD UX suite + PDF report
+make ux              # Vendored fixtures-vibes matrix (Chromium only)
 make build-all       # Cross-compile (linux-amd64, linux-arm64, darwin-arm64)
 make clean           # Remove artifacts
 ```
@@ -514,3 +513,7 @@ The Go and Python versions share the same frontend, API, SSE events, and SQLite 
 ## License
 
 MIT
+
+## Unified UX verification
+
+The repository vendors `references/fixtures-vibes/` and uses its shared specs as the executable UX suite. Run `make ux VIBES_RUN_ID=<purpose>` for the Chromium phone, tablet and desktop matrix. `suite/playwright.config.full.ts` retains upstream's six-project definition for an explicitly requested wider run; routine UX and CI use the Chromium-only `suite/playwright.config.ts` wrapper. Do not duplicate scenarios under runtime-specific `tests/features` or `tests/steps` directories.

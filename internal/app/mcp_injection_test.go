@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/rcarmo/vibes/internal/agent/acp"
@@ -37,5 +38,12 @@ func TestAppendVibesMCPServerUsesConfiguredCommand(t *testing.T) {
 	}
 	if len(server.Args) != 2 || server.Args[0] != "mcp" || server.Args[1] != "--stdio" {
 		t.Fatalf("args = %#v", server.Args)
+	}
+}
+
+func TestPiCommandArgumentsDoNotBecomeExecutableName(t *testing.T) {
+	parts := splitCommand("pi --model fixture/fixture-1")
+	if got := parts; !slices.Equal(got, []string{"pi", "--model", "fixture/fixture-1"}) {
+		t.Fatalf("splitCommand=%v", got)
 	}
 }

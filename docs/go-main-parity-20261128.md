@@ -1,6 +1,8 @@
 # Go/main parity — 28 November 2026
 
-The restored local `go` branch is `f386986` plus portable scratch workflow fixes. It tracks `origin/go` at `52888f5` and is four historical fixture-adoption commits ahead. Published Python `main` is `7fe5521`. The restored baseline passes all existing package tests, `go vet`, and `build-go`. The first schema parity port is implemented and tested at version 16. Fixture, API, runtime and frontend parity are still incomplete.
+Historical comparison with Python `main`. For current scope, delivery order and acceptance checks, use the [Go ACP host operating spec](vibes-acp-core-plan.md).
+
+The restored local `go` branch includes the preserved four fixture-adoption commits and local refresh commit `b9a20f1`; the working tree now also contains the dependency/fixture-unification increment. It tracks `origin/go` at `52888f5`. Published Python `main` is `7fe5521`. The restored baseline passes all existing package tests, `go vet`, and `build-go`. The first schema parity port is implemented and tested at version 16. Fixture, API, runtime and frontend parity are still incomplete.
 
 ## Baseline verification
 
@@ -14,7 +16,7 @@ The restored local `go` branch is `f386986` plus portable scratch workflow fixes
 
 Go and Python are different runtimes. A wholesale source merge is unsafe. Port each contract with independent Go tests, preserving stable current APIs and data while requiring explicit proof that Python equivalence holds.
 
-1. **Fixture release:** Go pins `fixtures-vibes` at `v0.1.0-rc.16`; Python pins v0.3.0 at `8f760488...`. Its profile has only 20 capabilities and no tools/commands. Missing current tags include quick actions, messages tool, read-aloud, inline SVG, session picker/manage, system meters and skills. Do not advertise any tag before it has backend and browser evidence.
+1. **Fixture release:** Go now vendors fixtures-vibes v0.3.0 at `8f76048862febf91c26f84a293a9761e5f3cca68`. Its runtime profile remains truthful: 20 older capabilities and no extra tools/commands. Missing current tags include quick actions, messages tool, read-aloud, inline SVG, session picker/manage, system meters and skills. The old `@cap-plan-sidebar` skip reason no longer applies to the v0.3 capability catalogue and is recorded as `not-implemented` with the existing Classic compliance issue. Do not advertise a tag before it has backend and browser evidence.
 2. **Classic API:** Python has session registry/detail/create/rename/pin/archive/restore; canonical prompt receipts and session-scoped history, FTS search, attachments, Plan, metrics and workspace file routes. Go's older route registration covers timeline/post/thread/search/hashtag/media/workspace and legacy agent actions but not the full v0.3 path/HTTP contract.
 3. **Sessions and scope:** Python binds persisted session and native owner before mutations, reads, abort and steering. Go needs equivalent persisted thread/session provenance and foreign-session denial at every new route, not query-only checks added at the edge.
 4. **Database schema:** Go now exposes schema 16 through a single transactional migration sequence. It creates Python-equivalent chat sessions/backends, model preferences, Plans, followup queue, keychain/environment, prompt receipts, compaction operations and instance settings, plus archive provenance repair. Fresh, reopen, v4→16, corrupt/newer-version and idempotent behaviour require continued migration coverage as routes begin to consume the tables.
@@ -28,7 +30,7 @@ Go and Python are different runtimes. A wholesale source merge is unsafe. Port e
 ## Port order
 
 1. Completed locally: portable root/Makefile/report/test-policy fixes, symlink-safe test assertions, schema 16 migration, and the baseline note. No publication is implied.
-2. Repin and bind fixtures-vibes v0.3 Classic UI only, then enforce profile/capability validation. Keep unsupported capabilities absent or explicitly skipped with reasons; never mark a contract implemented by UI alone.
+2. Done in the current working increment: vendor fixtures-vibes v0.3.0 and use one Chromium-only suite for Go UX. `suite/playwright.config.full.ts` retains the upstream six-project matrix for later explicit runs. Profile and skip schemas pass after updating the obsolete Plan reason. A focused original scenario passes on Chromium phone/tablet/desktop; full compliance is not claimed.
 3. Add session/receipt ownership methods and migration/restart/cross-session tests over schema 16 before route work.
 4. Port canonical session bootstrap/detail/create/rename/pin/archive/restore and prompt receipt/no-replay APIs, retaining old aliases only where contract-compatible.
 5. Port conversation history/search/media, Plan, file-view acknowledgement, tool argument/status envelopes and terminal error handling. Verify focused HTTP then original browser scenarios.
@@ -39,3 +41,17 @@ Go and Python are different runtimes. A wholesale source merge is unsafe. Port e
 ## Current user/provenance boundaries
 
 Primary Python checkout changes are already committed/pushed at `7fe5521`; its untracked browser probes remain untracked. The frozen Go commit history retains four unpublished fixture-adoption commits. Existing dirty policy and submodule files in this worktree were preserved. No provider call, frontend fixture edit, Go publication, deployment or worktree cleanup occurred during restoration.
+
+## Fixture vendoring provenance
+
+Go no longer depends on `references/fixtures-vibes` being a live submodule. The v0.3.0 tree at `8f76048862febf91c26f84a293a9761e5f3cca68` is vendored as tracked repository content. Before conversion, the old rc16 submodule's uncommitted `AGENTS.md` carried the same pre-release profiling/outlier/cleanup policy now maintained in this worktree's `AGENTS.md`; preserving that delta independently inside the old submodule would keep an external mutable guidance source, so it was removed after review. Generated `node_modules`, `.git`, test results and caches are intentionally not vendored.
+
+The shared suite's complete tracked sources remain available, but the Go repository wrapper selects Chromium phone/tablet/desktop only. `suite/playwright.config.full.ts` retains the upstream six-project definition for later broad verification without editing shared specs.
+
+## Refresh and unified UX verification
+
+- Go refresh applied and tidied direct modules: `chi` 5.3.0 to 5.5.0, `env` 11.4.1 to 11.4.2, `modernc.org/sqlite` 1.52.0 to 1.63.0, and current indirect graph updates required by the package manager. ACP remained at the latest resolved revision.
+- Bun refresh applied: Playwright 1.65.1, ESLint 10.16.0, globals 17.14.0, `@types/bun` 1.4.5, KaTeX 0.19.1 and Marked 18.3.0. `@eslint/js` is declared explicitly. TypeScript 6.0.3 is intentionally retained because the vendored Preact/HTM typing setup fails under TypeScript 7; this is a documented compatibility exception, not an incomplete install.
+- All Go package tests, `go vet`, `build-go`, ESLint, TypeScript, 33 frontend unit tests and frontend build pass after the refresh. The pinned schema-16 migration tests and symlink-safe test roots remain green.
+- The fixture executable now resolves `VIBES_GO_BINARY`, first-run UI is suppressed only when `VIBES_SKIP_FIRST_RUN` is set by the fixture profile, Pi command arguments are separated from the executable before spawning, and the composer exposes the canonical send-button selector. Profile and skip JSON validate against the v0.3 schemas.
+- Focused original `@ux-theme-001` passed on Chromium phone, tablet and desktop in 9.5 seconds. It exercises a real Go process, fixture Pi process and original shared assertions. The first two probes exposed onboarding blocking and then a missing send-button selector; raw probe artifacts are disposable after this diagnosis. The full Chromium 795-test gate has not run and compliance remains open.

@@ -3,6 +3,8 @@ package routes
 import (
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/rcarmo/vibes/internal/agent"
@@ -169,5 +171,31 @@ func TestExtractMetaAltOrder(t *testing.T) {
 	title := extractMeta(html, "og:title")
 	if title != "Alt Title" {
 		t.Errorf("alt order title = %q, want 'Alt Title'", title)
+	}
+}
+
+func TestThemeAndTintCommandsReturnClassicAppearancePayload(t *testing.T) {
+	for _, tc := range []struct {
+		message  string
+		payload  map[string]any
+		contains string
+	}{
+		{"/theme", nil, "Available themes"},
+		{"/theme ristretto", map[string]any{"action": "theme", "theme": "ristretto", "tint": nil}, "Theme set to"},
+		{"/tint #abc", map[string]any{"action": "tint", "theme": "default", "tint": "#aabbcc"}, "Tint set to"},
+		{"/tint off", map[string]any{"action": "tint", "theme": "default", "tint": nil}, "Tint cleared"},
+		{"/tint $$bad", nil, "Invalid tint"},
+	} {
+		cmd, handled := HandleSlashCommand(tc.message, SlashCommandEnv{})
+		if !handled || cmd == nil || !strings.Contains(cmd.Message, tc.contains) {
+			t.Fatalf("%s => %#v %v", tc.message, cmd, handled)
+		}
+		if tc.payload != nil {
+			if !cmd.UIOnly || !reflect.DeepEqual(cmd.Payload, tc.payload) {
+				t.Fatalf("%s payload %#v", tc.message, cmd)
+			}
+		} else if cmd.UIOnly || cmd.Payload != nil {
+			t.Fatalf("%s unexpectedly ui-only", tc.message)
+		}
 	}
 }

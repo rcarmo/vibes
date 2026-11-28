@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gi</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="apple-touch-icon" sizes="152x152" href="/apple-touch-icon-152x152.png">
+  <link rel="apple-touch-icon" sizes="167x167" href="/apple-touch-icon-167x167.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-180x180.png">
+  <link rel="stylesheet" href="/dist/app.bundle.css">
+  <link rel="stylesheet" href="/css/katex.min.css">
+  <link rel="stylesheet" href="/css/gi-compose-transfer.css">
+  <link rel="stylesheet" href="/css/gi-auth.css">
+  <link rel="stylesheet" href="/css/gi-display-scale.css">
+  <link rel="stylesheet" href="/css/gi-workspace-motion.css">
+  <link rel="stylesheet" href="/css/gi-status-disclosure.css">
+  <link rel="stylesheet" href="/css/gi-quick-actions.css">
+  <link rel="stylesheet" href="/css/gi-quick-actions-controls.css">
+  <link rel="stylesheet" href="/css/gi-settings.css">
+  <link rel="stylesheet" href="/css/gi-editor-layout.css">
+  <link rel="stylesheet" href="/css/gi-status.css">
+  <link rel="stylesheet" href="/css/gi-notifications.css">
+</head>
+<body>
+  <div id="app"><div style="padding:20px;color:var(--text-secondary,#888)">Loading Gi…</div></div>
+  <script>
+    window.onerror = function(msg, url, line, col, error) {
+      var text = String((error && error.message) || msg || '');
+      if (/ResizeObserver loop/i.test(text)) return true;
+      document.getElementById('app').innerHTML = '<pre style="padding:20px;color:red;">Error: ' + msg + '\nLine: ' + line + '\n' + url + '</pre>';
+      fetch('/api/frontend/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entries: [{ ts: new Date().toISOString(), level: 'error', message: String(msg), detail: { url: url, line: line, col: col } }] }) }).catch(function() {});
+      return false;
+    };
+  </script>
+  <script type="module" src="/js/marked.min.js"></script>
+  <script type="module" src="/js/vendor/katex.min.js"></script>
+  <script type="module" src="/js/vendor/beautiful-mermaid.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "./vendor/preact-htm.js": "/js/vendor/preact-htm.js?v=1",
+      "../vendor/preact-htm.js": "/js/vendor/preact-htm.js?v=1"
+    }
+  }
+  </script>
+  <script type="module" src="/dist/app.bundle.js"></script>
+</body>
+</html>
