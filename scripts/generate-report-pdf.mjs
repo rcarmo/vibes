@@ -13,7 +13,7 @@ import { dirname } from 'path';
 
 const OUTPUT = process.argv.includes('--output')
     ? process.argv[process.argv.indexOf('--output') + 1]
-    : 'test-results/vibes-ux-report.pdf';
+    : path.join(process.env.VIBES_TEST_REPORT_ROOT, 'vibes-ux-report.pdf');
 
 const RESULTS_PATH = 'test-results/results.json';
 

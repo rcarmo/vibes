@@ -1,6 +1,53 @@
+<!-- RUI-PROFILE-LIFECYCLE-20261005 -->
+## Current profiling and cleanup rule — supersedes older text below
+
+Rui's explicit rule: **profile and tune during pre-release tests; remove profiling data immediately after analysis/use.** Ordinary development tests do not require profiling on every run. Targeted diagnostic profiling is optional when useful and follows the same disposal rule.
+
+- During pre-release verification, capture CPU and heap/allocation behaviour, analyse hotspots and tune avoidable allocations/repeated work. Compare equivalent workloads without weakening correctness/security/numerical contracts. For Go, inspect CPU, alloc_space and alloc_objects; coverage alone is not profiling.
+- **Act on measured outliers before declaring profiling complete.** Rank material CPU, allocation, memory, latency and repeated-work outliers; investigate their cause and implement safe fixes, then remeasure equivalent workloads and verify correctness. Recording a hotspot and deleting captures is not completion. Judge optimizations by their measured overall benefit, not a zero-regression rule for every metric. Minor, quantified regressions in secondary performance/resource metrics are acceptable when justified by a larger verified improvement or a concrete incremental path to it. Compare equivalent workloads, account for measurement noise, document absolute and relative changes, downstream impact and the next validation step; do not assume speculative future gains. Preserve correctness, cancellation, security, isolation and numerical contracts. Revert changes with no demonstrated benefit or unacceptable net regressions; do not automatically reject a useful increment merely because another metric moves slightly backwards. Prioritise completing the release unless measurements show a major performance issue; do not expand optimisation indefinitely. Minor residual issues and justified secondary regressions may be documented as non-blocking follow-ups under Rui’s release direction. If a major outlier cannot safely be fixed within scope, record its measurements, cause or uncertainty, attempted fixes, concrete blocker and an owned follow-up; explicitly disclose it as unresolved and obtain Rui’s acceptance before treating pre-release profiling as complete. Do not silently defer it because an API contract or harness is involved; investigate contract-preserving options first. Dispose of captures only after the current analysis/comparison is finished; retain concise before/after conclusions, not raw archives.
+- Keep captures and matching artifacts only while the current analysis needs them. Once used, immediately delete raw profiles, traces, matching test binaries, temporary fixtures and disposable logs, including failed/probe artifacts after diagnosis. Retain only concise conclusions and important measurements/limitations. Do not keep indefinite raw archives or copy them into exports/reports/evidence to evade cleanup.
+- Remove all completed disposable cache/build/test/run data promptly. Never delete files still in use: finish or safely pause the owning job and clean at a safe boundary. Preserve source, installed toolchains, durable datasets/checkpoints and intentional release assets. Minimise disk usage; no random exports or redundant snapshots.
+- This rule overrides **every conflicting older paragraph in this file and linked local guidance**, including “profile every test”, “unprofiled tests prohibited”, “retain all raw evidence”, “never delete profiles” and cleanup exclusions based only on an evidence/profiles directory name. Update helper/CI cleanup behaviour accordingly; do not weaken pre-release analysis.
+- Existing no-agent-contact and execution-pause rules remain unchanged. This policy grants no unsolicited coordination or automatic job restart.
+<!-- /RUI-PROFILE-LIFECYCLE-20261005 -->
+
+
+
 # AGENTS.md
 
 Guidance for coding agents working in this repository.
+
+## Restored Go parity scope — 2026-11-28
+
+Rui restored Go development: bring Go into parity with published Python `main`
+at `7fe5521`, preserving Go source and existing uncommitted guidance. Use
+incremental backend/API/schema ports and the shared Classic fixture contract;
+do not merge the Python tree wholesale. No-agent-contact and pause rules remain.
+
+## Project-owned scratch and safe cleanup
+
+Canonical project: `vibes`. `scripts/project-tmp.sh` resolves once before child
+temp variables change. A usable absolute `PROJECT_TMP_BASE` selects
+`<base>/vibes`; compatible `PROJECT_TMP_ROOT` must be absolute and end in `vibes`.
+Both overrides must agree; invalid overrides fail. Local prefers writable
+`/workspace/tmp/vibes`, then `/tmp/vibes`. CI selects `${RUNNER_TEMP}`, then the
+original `${TMPDIR}`, then platform `/tmp`, appending `vibes` even if workspace
+exists. `PROJECT_ORIGINAL_TMPDIR` propagates the inherited value to children.
+
+Layout: `cache/<tool>` for Go build/modules/GOPATH, Bun/npm, XDG and Playwright;
+`build/go` for binaries; `runs/go/<VIBES_RUN_ID>/tmp`, `tests` and `reports` for
+owned test scratch. Make exports `TMPDIR`, `TMP`, `TEMP`, `GOCACHE`, `GOMODCACHE`,
+`GOPATH`, `XDG_CACHE_HOME`, `BUN_INSTALL_CACHE_DIR`, `npm_config_cache`,
+`PLAYWRIGHT_BROWSERS_PATH`, `VIBES_TEST_ROOT` and `VIBES_TEST_REPORT_ROOT`.
+Use distinct stable VIBES_RUN_ID values for concurrent work. Direct commands
+resolve the same helper before setting child paths. CI needs no external helper.
+Test-owned t.TempDir roots inherit the isolated run directory.
+
+`clean` removes this binary/coverage output and calls ordinary Go clean; it does
+not delete the shared root, other runs, source, active files or durable assets.
+After current analysis, remove completed profiles, matching binaries, traces,
+runtime fixtures and disposable logs immediately; retain concise measurements
+and limitations only. Old profile/evidence names grant no cleanup exemption.
 
 ## Project shape
 

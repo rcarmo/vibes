@@ -105,6 +105,7 @@ func TestBackendDefaults(t *testing.T) {
 }
 
 func TestBackendEnvOverrides(t *testing.T) {
+	writeRoot := t.TempDir()
 	t.Setenv("VIBES_COPILOT_AGENT", "custom-copilot --acp")
 	t.Setenv("VIBES_COPILOT_ENABLED", "false")
 	t.Setenv("VIBES_CODEX_AGENT", "custom-codex")
@@ -113,7 +114,7 @@ func TestBackendEnvOverrides(t *testing.T) {
 	t.Setenv("VIBES_ACP_FS_READ_TEXT_ENABLED", "true")
 	t.Setenv("VIBES_ACP_FS_READ_TEXT_MAX_BYTES", "1024")
 	t.Setenv("VIBES_ACP_FS_WRITE_TEXT_ENABLED", "true")
-	t.Setenv("VIBES_ACP_FS_WRITE_ROOT", "/tmp/vibes-write")
+	t.Setenv("VIBES_ACP_FS_WRITE_ROOT", writeRoot)
 	t.Setenv("VIBES_ACP_FS_WRITE_TEXT_MAX_BYTES", "2048")
 	t.Setenv("VIBES_ACP_FS_WRITE_ALLOW_OVERWRITE", "true")
 	t.Setenv("VIBES_MCP_ENABLED", "true")
@@ -147,7 +148,7 @@ func TestBackendEnvOverrides(t *testing.T) {
 	if !cfg.ACPFSWriteTextEnabled {
 		t.Error("ACPFSWriteTextEnabled should load from env")
 	}
-	if cfg.ACPFSWriteRoot != "/tmp/vibes-write" {
+	if cfg.ACPFSWriteRoot != writeRoot {
 		t.Errorf("ACPFSWriteRoot = %q", cfg.ACPFSWriteRoot)
 	}
 	if cfg.ACPFSWriteTextMaxBytes != 2048 {

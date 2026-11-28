@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -92,7 +91,11 @@ func TestPlanWriteTextFileAllowsNewFileAndExplicitOverwrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new file plan failed: %v", err)
 	}
-	if newPlan.Exists || newPlan.Overwrite || newPlan.Bytes != 5 || !strings.HasPrefix(newPlan.ResolvedPath, root) {
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if newPlan.Exists || newPlan.Overwrite || newPlan.Bytes != 5 || newPlan.ResolvedPath != filepath.Join(resolvedRoot, "new.txt") {
 		t.Fatalf("unexpected new file plan: %#v", newPlan)
 	}
 	overwritePlan, err := p.planWriteTextFile(map[string]interface{}{"path": existing, "content": "hello"})

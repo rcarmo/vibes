@@ -1,5 +1,10 @@
 // @ts-check
 import { defineConfig } from '@playwright/test';
+import path from 'node:path';
+if (!process.env.VIBES_TEST_REPORT_ROOT || !path.isAbsolute(process.env.VIBES_TEST_REPORT_ROOT)) {
+  throw new Error('Use make e2e with project-owned report paths');
+}
+const reportRoot = process.env.VIBES_TEST_REPORT_ROOT;
 
 /**
  * Playwright config for Vibes BDD/UX test pipeline.
@@ -19,7 +24,7 @@ export default defineConfig({
   timeout: 120_000,
   retries: process.env.CI ? 2 : 0,
   workers: 1,
-  outputDir: 'test-results',
+  outputDir: path.join(reportRoot, 'artifacts'),
   use: {
     baseURL: process.env.VIBES_TEST_URL || 'http://127.0.0.1:8765',
     headless: true,
@@ -33,8 +38,8 @@ export default defineConfig({
   },
   reporter: [
     ['list'],
-    ['html', { open: 'never', outputFolder: 'playwright-report' }],
-    ['json', { outputFile: 'test-results/results.json' }],
+    ['html', { open: 'never', outputFolder: path.join(reportRoot, 'html') }],
+    ['json', { outputFile: path.join(reportRoot, 'results.json') }],
   ],
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },

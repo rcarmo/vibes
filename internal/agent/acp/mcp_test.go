@@ -55,7 +55,7 @@ func TestFilterMCPServersByNegotiatedCapabilities(t *testing.T) {
 
 func TestSessionNewParamsIncludesFilteredMCPServers(t *testing.T) {
 	p := New(Config{ID: "copilot", MCPServers: []MCPServer{
-		{Name: "stdio", Type: "stdio", Command: "stdio-mcp", Args: []string{"--root", "/tmp"}},
+		{Name: "stdio", Type: "stdio", Command: "stdio-mcp", Args: []string{"--root", t.TempDir()}},
 		{Name: "sse", Type: "sse", URL: "https://example.test/sse"},
 	}})
 

@@ -15,7 +15,7 @@ type bufferWriteCloser struct{ bytes.Buffer }
 func (b *bufferWriteCloser) Close() error { return nil }
 
 func TestNewProvider(t *testing.T) {
-	p := New(Config{Command: "pi", WorkDir: "/tmp"})
+	p := New(Config{Command: "pi", WorkDir: t.TempDir()})
 	if p == nil {
 		t.Fatal("New returned nil")
 	}
