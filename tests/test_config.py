@@ -257,7 +257,8 @@ def test_resolve_str_from_file():
     assert _resolve({"agent_name": "mybox"}, "agent_name", "VIBES_AGENT_NAME", "default", "str") == "mybox"
 
 
-def test_resolve_int_invalid_in_file():
+def test_resolve_int_invalid_in_file(monkeypatch):
+    monkeypatch.delenv("VIBES_PORT", raising=False)
     assert _resolve({"port": "abc"}, "port", "VIBES_PORT", 8080, "int") == 8080
 
 
