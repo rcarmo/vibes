@@ -6,8 +6,9 @@ import (
 	"log/slog"
 )
 
-// schemaVersion matches the published Python main contract at 7fe5521.
-const schemaVersion = 16
+// schemaVersion starts from Python main's schema 16 and adds Go-only durable
+// turn-event sequencing for G1 replay without changing its exported contract.
+const schemaVersion = 17
 
 type migrationExec interface {
 	Exec(query string, args ...any) (sql.Result, error)
@@ -43,7 +44,7 @@ func (db *DB) migrate() error {
 		{1, migrateV1}, {2, migrateV2}, {3, migrateV3}, {4, migrateV4},
 		{5, migrateV5}, {6, migrateV6}, {7, migrateV7}, {8, migrateV8},
 		{9, migrateV9}, {10, migrateV10}, {11, migrateV11}, {12, migrateV12},
-		{13, migrateV13}, {15, migrateV15}, {16, migrateV16},
+		{13, migrateV13}, {15, migrateV15}, {16, migrateV16}, {17, migrateV17},
 	}
 	for _, step := range steps {
 		if current < step.version {
@@ -316,4 +317,22 @@ func migrateV16(exec migrationExec) error {
 		revision INTEGER NOT NULL DEFAULT 0
 	)`)
 	return err
+}
+
+func migrateV17(exec migrationExec) error {
+	return execMigration(exec,
+		`CREATE TABLE IF NOT EXISTS turn_events (
+			sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+			session_id TEXT NOT NULL REFERENCES chat_sessions(id) ON DELETE CASCADE,
+			thread_id INTEGER NOT NULL,
+			turn_id TEXT NOT NULL,
+			backend_id TEXT NOT NULL,
+			backend_generation INTEGER NOT NULL,
+			event_type TEXT NOT NULL,
+			data JSON NOT NULL,
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_turn_events_session_sequence ON turn_events(session_id, sequence)`,
+		`CREATE INDEX IF NOT EXISTS idx_turn_events_turn_sequence ON turn_events(turn_id, sequence)`,
+	)
 }

@@ -423,10 +423,25 @@ export class SSEClient {
     private reconnectAttempts = 0;
     private cooldownUntil = 0;
     private connecting = false;
+    private lastEventID = 0;
+    private sessionID = 'default';
 
     constructor(onEvent: SSEEventHandler, onStatusChange: SSEStatusHandler) {
         this.onEvent = onEvent;
         this.onStatusChange = onStatusChange;
+    }
+
+    setSessionID(sessionID: string): void {
+        const next = sessionID || 'default';
+        if (next === this.sessionID) return;
+        this.sessionID = next;
+        this.lastEventID = 0;
+        if (this.eventSource) {
+            this.eventSource.close();
+            this.eventSource = null;
+            this.connecting = false;
+            this.connect();
+        }
     }
 
     connect(): void {
@@ -437,7 +452,9 @@ export class SSEClient {
             this.eventSource.close();
         }
 
-        this.eventSource = new EventSource(API_BASE + '/sse/stream');
+        const params = new URLSearchParams({ session_id: this.sessionID });
+        if (this.lastEventID > 0) params.set('after', String(this.lastEventID));
+        this.eventSource = new EventSource(`${API_BASE}/sse/stream?${params}`);
 
         this.eventSource.onopen = () => {
             this.connecting = false;
@@ -487,7 +504,9 @@ export class SSEClient {
         ];
         for (const eventName of jsonEvents) {
             this.eventSource.addEventListener(eventName, (event) => {
-                this.onEvent(eventName, JSON.parse((event as MessageEvent).data));
+                const message = event as MessageEvent;
+                if (message.lastEventId) this.lastEventID = Math.max(this.lastEventID, Number(message.lastEventId) || 0);
+                this.onEvent(eventName, JSON.parse(message.data));
             });
         }
     }

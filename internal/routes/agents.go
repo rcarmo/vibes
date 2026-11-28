@@ -350,7 +350,11 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 		// Launch agent prompt in background
 		promptCtx := context.Background()
 		go func() {
-			promptReq := agent.PromptRequest{Text: req.Content, ThreadID: threadID, ResourceLinks: req.Context}
+			promptReq := agent.PromptRequest{
+				Text: req.Content, ThreadID: threadID, TurnID: admitted.TurnID,
+				SessionID: sessionID, BackendGeneration: backendMeta.ThreadBackendGeneration,
+				ResourceLinks: req.Context,
+			}
 			activeProvider := provider
 			lease, isolated, acquireErr := (*agent.ThreadLease)(nil), false, error(nil)
 			if threadAgents != nil {
@@ -369,6 +373,11 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 			if isolated && lease != nil {
 				defer lease.Release()
 				activeProvider = lease.Provider()
+				lease.SetTurnScope(agent.TurnScope{
+					SessionID: sessionID, TurnID: admitted.TurnID, ThreadID: threadID,
+					BackendID: selectedAgentID, Generation: backendMeta.ThreadBackendGeneration,
+				})
+				defer lease.ClearTurnScope()
 			}
 			var err error
 			if richProvider, ok := activeProvider.(agent.RichPromptProvider); ok {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -15,6 +16,7 @@ import (
 )
 
 type blockingProvider struct {
+	mu       sync.Mutex
 	id       string
 	started  chan struct{}
 	release  chan struct{}
@@ -23,11 +25,18 @@ type blockingProvider struct {
 	events   chan agent.Event
 }
 
-func (p *blockingProvider) ID() string                       { return p.id }
-func (p *blockingProvider) Initialize(context.Context) error { p.status.State = "idle"; return nil }
+func (p *blockingProvider) ID() string { return p.id }
+func (p *blockingProvider) Initialize(context.Context) error {
+	p.mu.Lock()
+	p.status.State = "idle"
+	p.mu.Unlock()
+	return nil
+}
 func (p *blockingProvider) Prompt(ctx context.Context, _ string, _ int64) error {
 	close(p.started)
+	p.mu.Lock()
 	p.status.State = "busy"
+	p.mu.Unlock()
 	select {
 	case <-p.release:
 		return nil
@@ -44,8 +53,12 @@ func (p *blockingProvider) Cancel() error {
 	}
 	return nil
 }
-func (p *blockingProvider) Events() <-chan agent.Event     { return p.events }
-func (p *blockingProvider) Status() agent.ProviderStatus   { return p.status }
+func (p *blockingProvider) Events() <-chan agent.Event { return p.events }
+func (p *blockingProvider) Status() agent.ProviderStatus {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.status
+}
 func (p *blockingProvider) Shutdown(context.Context) error { return nil }
 
 func isolatedRegistry(t *testing.T, database *db.DB) (*agent.Registry, *agent.ThreadManager, *blockingProvider) {

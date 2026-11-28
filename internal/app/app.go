@@ -52,6 +52,21 @@ func New(cfg *config.Config) (*App, error) {
 
 	// Create SSE broker with disconnect handling (fixes #9)
 	broker := sse.NewBroker()
+	broker.SetReplay(func(sessionID string, after int64) ([]sse.Event, error) {
+		events, err := database.ListTurnEventsAfter(sessionID, after, 500)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]sse.Event, 0, len(events))
+		for _, event := range events {
+			var data interface{}
+			if err := json.Unmarshal(event.Data, &data); err != nil {
+				return nil, err
+			}
+			out = append(out, sse.Event{ID: event.Sequence, Type: event.Type, Data: data})
+		}
+		return out, nil
+	})
 	var disconnectTimer *time.Timer
 	var disconnectMu sync.Mutex
 
@@ -370,6 +385,26 @@ func (app *App) shutdownAgents() {
 	}
 }
 
+func (app *App) persistTurnEvent(event agent.Event) (sse.Event, error) {
+	data, ok := event.Data.(map[string]interface{})
+	if !ok {
+		return sse.Event{}, fmt.Errorf("turn event data is not an object")
+	}
+	sessionID, _ := data["session_id"].(string)
+	turnID, _ := data["turn_id"].(string)
+	backendID, _ := data["backend_id"].(string)
+	threadID, _ := data["thread_id"].(int64)
+	generation, _ := data["thread_backend_generation"].(int)
+	if sessionID == "" || turnID == "" || backendID == "" || threadID <= 0 || generation <= 0 {
+		return sse.Event{}, fmt.Errorf("turn event scope is incomplete")
+	}
+	stored, err := app.DB.StoreTurnEvent(sessionID, threadID, turnID, backendID, generation, "agent_"+event.Type, data)
+	if err != nil {
+		return sse.Event{}, err
+	}
+	return sse.Event{ID: stored.Sequence, Type: stored.Type, Data: data}, nil
+}
+
 func (app *App) forwardAgentEvents(ctx context.Context) {
 	go func() {
 		for {
@@ -378,7 +413,12 @@ func (app *App) forwardAgentEvents(ctx context.Context) {
 				if !ok {
 					return
 				}
-				app.SSE.Broadcast(sse.Event{Type: "agent_" + event.Type, Data: event.Data})
+				persisted, err := app.persistTurnEvent(event)
+				if err != nil {
+					slog.Error("persist turn event", "error", err, "type", event.Type)
+					continue
+				}
+				app.SSE.Broadcast(persisted)
 			case <-ctx.Done():
 				return
 			}

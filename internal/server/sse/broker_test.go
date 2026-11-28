@@ -79,6 +79,30 @@ func TestBrokerHTTPHandler(t *testing.T) {
 	}
 }
 
+func TestBrokerReplayUsesEventIDs(t *testing.T) {
+	b := NewBroker()
+	b.SetReplay(func(sessionID string, after int64) ([]Event, error) {
+		if sessionID != "session-7" || after != 12 {
+			t.Fatalf("replay=%q,%d", sessionID, after)
+		}
+		return []Event{{ID: 13, Type: "agent_draft", Data: map[string]string{"text": "replayed"}}}, nil
+	})
+	server := httptest.NewServer(b.Handler())
+	defer server.Close()
+	request, _ := http.NewRequest(http.MethodGet, server.URL+"?session_id=session-7&after=12", nil)
+	resp, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	buf := make([]byte, 512)
+	n, _ := resp.Body.Read(buf)
+	body := string(buf[:n])
+	if !strings.Contains(body, "id: 13") || !strings.Contains(body, "event: agent_draft") || !strings.Contains(body, "replayed") {
+		t.Fatalf("replay body=%q", body)
+	}
+}
+
 func TestBrokerDropsWhenBufferFull(t *testing.T) {
 	b := NewBroker()
 	c := b.Subscribe("slow")

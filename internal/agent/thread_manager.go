@@ -19,14 +19,24 @@ type ProviderFactory func(ctx context.Context) (Provider, error)
 
 type ProviderConfigurer func(Provider)
 
+type TurnScope struct {
+	SessionID  string
+	TurnID     string
+	ThreadID   int64
+	BackendID  string
+	Generation int
+}
+
 type threadGeneration struct {
-	backendID  string
-	generation int
-	provider   Provider
-	cancel     context.CancelFunc
-	busy       bool
-	retired    atomic.Bool
-	emitMu     sync.Mutex
+	backendID     string
+	generation    int
+	provider      Provider
+	cancel        context.CancelFunc
+	busy          bool
+	retired       atomic.Bool
+	emitMu        sync.Mutex
+	currentTurnMu sync.Mutex
+	currentTurn   *TurnScope
 }
 
 // ThreadReservation protects admission and provider creation for one thread.
@@ -67,6 +77,18 @@ func (l *ThreadLease) Release() {
 }
 
 func (l *ThreadLease) Provider() Provider { return l.entry.provider }
+
+func (l *ThreadLease) SetTurnScope(scope TurnScope) {
+	l.entry.currentTurnMu.Lock()
+	l.entry.currentTurn = &scope
+	l.entry.currentTurnMu.Unlock()
+}
+
+func (l *ThreadLease) ClearTurnScope() {
+	l.entry.currentTurnMu.Lock()
+	l.entry.currentTurn = nil
+	l.entry.currentTurnMu.Unlock()
+}
 
 // ThreadManager owns provider processes for ACP backends that need one session
 // per thread generation. Legacy/global providers remain in Registry unchanged.
@@ -270,6 +292,12 @@ func (m *ThreadManager) forward(ctx context.Context, threadID int64, backendID s
 			if entry.retired.Load() {
 				entry.emitMu.Unlock()
 				return
+			}
+			entry.currentTurnMu.Lock()
+			turn := entry.currentTurn
+			entry.currentTurnMu.Unlock()
+			if turn != nil {
+				data["session_id"], data["turn_id"] = turn.SessionID, turn.TurnID
 			}
 			select {
 			case m.events <- Event{Type: event.Type, Data: data}:

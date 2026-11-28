@@ -6,6 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/rcarmo/vibes/internal/agent"
+	"github.com/rcarmo/vibes/internal/config"
+
 	"github.com/go-chi/chi/v5"
 )
 
@@ -32,5 +35,32 @@ func TestHealthReportsFirstRunPolicy(t *testing.T) {
 				t.Fatalf("first_run_required=%v", body["first_run_required"])
 			}
 		})
+	}
+}
+
+func TestPersistTurnEventCommitsDurableSequence(t *testing.T) {
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.DBPath = t.TempDir() + "/events.db"
+	app, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.DB.Close()
+	result, err := app.persistTurnEvent(agent.Event{Type: "draft", Data: map[string]any{"session_id": "default", "turn_id": "turn-7", "thread_id": int64(7), "backend_id": "codex", "thread_backend_generation": 3, "text": "hello"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ID <= 0 || result.Type != "agent_draft" {
+		t.Fatalf("event=%#v", result)
+	}
+	rows, err := app.DB.ListTurnEventsAfter("default", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Sequence != result.ID || rows[0].TurnID != "turn-7" {
+		t.Fatalf("rows=%#v", rows)
 	}
 }

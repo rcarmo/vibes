@@ -13,9 +13,12 @@ type PromptResourceLink struct {
 // PromptRequest is the provider-neutral prompt envelope used for richer ACP
 // prompt content while preserving the legacy text-only Prompt method.
 type PromptRequest struct {
-	Text          string
-	ThreadID      int64
-	ResourceLinks []PromptResourceLink
+	Text              string
+	ThreadID          int64
+	TurnID            string
+	SessionID         string
+	BackendGeneration int
+	ResourceLinks     []PromptResourceLink
 }
 
 // RichPromptProvider can handle prompt envelopes with explicit context blocks.

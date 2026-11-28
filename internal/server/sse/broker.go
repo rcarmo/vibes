@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 	"sync"
 )
 
 // Event is a server-sent event.
 type Event struct {
+	ID   int64       `json:"id,omitempty"`
 	Type string      `json:"type"`
 	Data interface{} `json:"data,omitempty"`
 }
@@ -32,6 +34,7 @@ type Broker struct {
 	clients     map[string]*Client
 	onEmpty     func() // called when last client disconnects (fixes #9)
 	onReconnect func() // called when first client connects after empty
+	replay      func(sessionID string, after int64) ([]Event, error)
 }
 
 // NewBroker creates a new SSE broker.
@@ -46,6 +49,10 @@ func (b *Broker) OnEmpty(fn func()) { b.onEmpty = fn }
 
 // OnReconnect sets a callback for when first client connects after being empty.
 func (b *Broker) OnReconnect(fn func()) { b.onReconnect = fn }
+
+// SetReplay supplies committed events after a durable cursor. Subscribers are
+// connected before replay loads so live broadcasts queue behind this gap fill.
+func (b *Broker) SetReplay(fn func(sessionID string, after int64) ([]Event, error)) { b.replay = fn }
 
 // Subscribe adds a new client and returns it.
 func (b *Broker) Subscribe(id string) *Client {
@@ -139,13 +146,39 @@ func (b *Broker) Handler() http.HandlerFunc {
 		client := b.Subscribe(clientID)
 		defer b.Unsubscribe(clientID)
 
-		// Send connected event
+		// Replay before connected while the subscriber is already registered.
+		// The cursor filters any live IDs that arrived during the replay query.
+		cursor, _ := strconv.ParseInt(r.Header.Get("Last-Event-ID"), 10, 64)
+		if value := r.URL.Query().Get("after"); value != "" {
+			cursor, _ = strconv.ParseInt(value, 10, 64)
+		}
+		sessionID := r.URL.Query().Get("session_id")
+		if sessionID == "" {
+			sessionID = "default"
+		}
+		if b.replay != nil {
+			if events, err := b.replay(sessionID, cursor); err == nil {
+				for _, event := range events {
+					sendSSE(w, flusher, event)
+					if event.ID > cursor {
+						cursor = event.ID
+					}
+				}
+			} else {
+				slog.Warn("SSE replay failed", "session_id", sessionID, "error", err)
+			}
+		}
 		sendSSE(w, flusher, Event{Type: "connected", Data: map[string]string{"client_id": clientID}})
 
 		for {
 			select {
 			case event := <-client.events:
-				sendSSE(w, flusher, event)
+				if event.ID == 0 || event.ID > cursor {
+					sendSSE(w, flusher, event)
+					if event.ID > cursor {
+						cursor = event.ID
+					}
+				}
 			case <-client.done:
 				return
 			case <-r.Context().Done():
@@ -160,6 +193,9 @@ func sendSSE(w http.ResponseWriter, flusher http.Flusher, event Event) {
 	if err != nil {
 		slog.Warn("SSE marshal error", "error", err)
 		return
+	}
+	if event.ID > 0 {
+		fmt.Fprintf(w, "id: %d\n", event.ID)
 	}
 	fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event.Type, data)
 	flusher.Flush()
