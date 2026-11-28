@@ -639,6 +639,10 @@ const dedupePosts = (items) => {
  * Main App component
  */
 function App() {
+    const [sessionId] = useState(() => {
+        if (typeof window === 'undefined') return 'default';
+        return new URLSearchParams(window.location.search).get('session') || 'default';
+    });
     const [posts, setPosts] = useState(null);
     const [hasMore, setHasMore] = useState(false);
     const [connectionStatus, setConnectionStatus] = useState('disconnected');
@@ -1352,7 +1356,7 @@ function App() {
                 setPosts(result.posts);
                 setHasMore(false);
             } else {
-                const result = await getTimeline(10);
+                const result = await getTimeline(10, null, sessionId);
                 setPosts(result.posts);
                 setHasMore(result.has_more);
             }
@@ -1414,7 +1418,7 @@ function App() {
         
         console.log('Loading more before id:', oldestId);
         try {
-            const result = await getTimeline(5, oldestId);
+            const result = await getTimeline(5, oldestId, sessionId);
             console.log('Loaded:', result.posts.length, 'has_more:', result.has_more);
             if (result.posts.length > 0) {
                 setPosts(prev => dedupePosts([...result.posts, ...(prev || [])]));
@@ -1450,7 +1454,7 @@ function App() {
         setSearchQuery(null);
         setPosts(null);
         try {
-            const result = await getTimeline(10);
+            const result = await getTimeline(10, null, sessionId);
             setPosts(result.posts);
             setHasMore(result.has_more);
         } catch (error) {
@@ -1709,6 +1713,8 @@ function App() {
     }, [finalizeStalledResponse]);
 
     const handleSseEvent = useCallback((eventType, data) => {
+        const eventSessionId = data?.session_id || data?.data?.session_id;
+        if (eventSessionId && eventSessionId !== sessionId) return;
         const turnId = data?.turn_id;
 
         if (eventType === 'connected') {
@@ -1919,6 +1925,11 @@ function App() {
             return;
         }
 
+        if (eventType === 'sessions_changed') {
+            window.dispatchEvent(new CustomEvent('vibes:sessions-changed'));
+            return;
+        }
+
         if (eventType === 'model_changed') {
             if (data?.model !== undefined) setActiveModel(data.model);
             if (data?.thinking_level !== undefined) setActiveThinkingLevel(data.thinking_level ?? null);
@@ -2013,7 +2024,7 @@ function App() {
         loadPosts();
         
         const sse = new SSEClient(handleSseEvent, handleConnectionStatusChange);
-        
+        sse.setSessionID(sessionId);
         sse.connect();
 
         let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -2365,6 +2376,7 @@ function App() {
                     onOpenSettings=${() => setSettingsOpen(true)}
                     agentActive=${isAgentActive}
                     onAbortTurn=${handleAbortTurn}
+                    sessionId=${sessionId}
                 />
                 <${ConnectionStatus} status=${connectionStatus} />
                 <${AgentRequestModal} request=${pendingRequest} onRespond=${() => setPendingRequest(null)} />

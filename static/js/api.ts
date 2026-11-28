@@ -48,8 +48,8 @@ export async function request<T = any>(url: string, options: RequestOptions = {}
 /**
  * Get timeline posts (chat style - returns oldest first).
  */
-export async function getTimeline(limit = 10, beforeId: string | number | null = null): Promise<any> {
-    let url = `/timeline?limit=${limit}`;
+export async function getTimeline(limit = 10, beforeId: string | number | null = null, sessionId = 'default'): Promise<any> {
+    let url = `/timeline?limit=${limit}&session_id=${encodeURIComponent(sessionId)}`;
     if (beforeId) {
         url += `&before_id=${beforeId}`;
     }
@@ -115,10 +115,11 @@ export async function sendAgentMessage(
     mediaIds: unknown[] = [],
     mode: string | null = null,
     backendId: string | null = null,
+    sessionId = 'default',
 ): Promise<any> {
     return request(`/agent/${agentId}/message`, {
         method: 'POST',
-        body: JSON.stringify({ content, thread_id: threadId, media_ids: mediaIds, mode, backend_id: backendId }),
+        body: JSON.stringify({ content, thread_id: threadId, media_ids: mediaIds, mode, backend_id: backendId, session_id: sessionId }),
     });
 }
 
@@ -501,6 +502,7 @@ export class SSEClient {
             'workspace_update',
             'ui_theme',
             'extension_event',
+            'sessions_changed',
         ];
         for (const eventName of jsonEvents) {
             this.eventSource.addEventListener(eventName, (event) => {

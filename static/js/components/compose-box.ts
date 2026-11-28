@@ -45,6 +45,7 @@ type ComposeBoxProps = {
     onOpenSettings?: () => void;
     agentActive?: boolean;
     onAbortTurn?: () => Promise<unknown> | unknown;
+    sessionId?: string;
 };
 
 function modelOptionLabel(model: ModelOption | null | undefined): string {
@@ -174,6 +175,7 @@ export function ComposeBox({
     onOpenSettings,
     agentActive = false,
     onAbortTurn,
+    sessionId = 'default',
 }: ComposeBoxProps) {
     const [content, setContent] = useState('');
     const [searchText, setSearchText] = useState('');
@@ -338,7 +340,7 @@ export function ComposeBox({
         if (searchMode || loading || switchingModel) return;
         setSwitchingModel(true);
         try {
-            const response = await sendAgentMessage('default', commandText, null, [], null, selectedBackendId || activeBackendId || null);
+            const response = await sendAgentMessage('default', commandText, null, [], null, selectedBackendId || activeBackendId || null, sessionId);
             const nextModel = extractCurrentModel(response);
             emitModelState({
                 model: nextModel ?? activeModel ?? null,
@@ -442,7 +444,7 @@ export function ComposeBox({
             if (onAbortTurn) {
                 await onAbortTurn();
             } else {
-                await sendAgentMessage('default', '/abort', null, [], null, selectedBackendId || activeBackendId || null);
+                await sendAgentMessage('default', '/abort', null, [], null, selectedBackendId || activeBackendId || null, sessionId);
             }
         } catch (error) {
             console.error('Failed to stop turn:', error);
@@ -480,7 +482,7 @@ export function ComposeBox({
                 : '';
             const message = [baseContent, fileBlock, messageBlock, mediaBlock].filter(Boolean).join('\n\n');
 
-            const response = await sendAgentMessage('default', message, null, mediaIds, null, selectedBackendId || activeBackendId || null);
+            const response = await sendAgentMessage('default', message, null, mediaIds, null, selectedBackendId || activeBackendId || null, sessionId);
             if (response?.command) {
                 emitModelState({
                     model: response.command.model_label ?? activeModel ?? null,

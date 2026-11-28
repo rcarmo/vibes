@@ -1,0 +1,195 @@
+package routes
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/rcarmo/vibes/internal/db"
+	"github.com/rcarmo/vibes/internal/server/sse"
+)
+
+func Sessions(database *db.DB, broker *sse.Broker) func(chi.Router) {
+	return func(r chi.Router) {
+		r.Get("/", listClassicSessions(database))
+		r.Post("/", mutateClassicSession(database, broker))
+		r.Get("/{id}", getClassicSession(database))
+		r.Patch("/{id}", mutateClassicSession(database, broker))
+		r.Post("/{id}/fork", func(w http.ResponseWriter, r *http.Request) {
+			if _, err := database.GetSession(chi.URLParam(r, "id")); err != nil {
+				sessionError(w, err)
+				return
+			}
+			jsonError(w, "Transcript and backend-state forking are not supported", http.StatusNotImplemented)
+		})
+	}
+}
+
+func listClassicSessions(database *db.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		for key := range r.URL.Query() {
+			if key != "include_archived" {
+				jsonError(w, "Unknown session query fields", 400)
+				return
+			}
+		}
+		if r.URL.Query().Has("include_archived") && r.URL.Query().Get("include_archived") != "true" && r.URL.Query().Get("include_archived") != "false" {
+			jsonError(w, "Invalid include_archived", 400)
+			return
+		}
+		include := r.URL.Query().Get("include_archived")
+		if include == "" {
+			include = "true"
+		}
+		rows, err := database.ListSessions(include == "true")
+		if err != nil {
+			jsonError(w, err.Error(), 500)
+			return
+		}
+		sessions := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			sessions = append(sessions, classicSession(row))
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		jsonResp(w, map[string]any{"sessions": sessions, "runtime_isolation": false})
+	}
+}
+
+func getClassicSession(database *db.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if len(r.URL.Query()) != 0 {
+			jsonError(w, "Unsupported session query", 400)
+			return
+		}
+		session, err := database.GetSession(chi.URLParam(r, "id"))
+		if err != nil {
+			sessionError(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		jsonResp(w, map[string]any{"session": classicSession(*session)})
+	}
+}
+
+func mutateClassicSession(database *db.DB, broker *sse.Broker) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := decodeJSON(r, &body); err != nil {
+			jsonError(w, "Expected an object", 400)
+			return
+		}
+		var session *db.ChatSession
+		var err error
+		status := http.StatusOK
+		if r.Method == http.MethodPost {
+			if !onlyFields(body, "title", "agent_id") {
+				jsonError(w, "Only a title and the configured web agent are supported", 400)
+				return
+			}
+			if agentID, ok := body["agent_id"].(string); ok && agentID != "web" && agentID != "default" {
+				jsonError(w, "Only a title and the configured web agent are supported", 400)
+				return
+			}
+			title, ok := body["title"].(string)
+			if !ok {
+				jsonError(w, "Session name is required", 400)
+				return
+			}
+			session, err = database.CreateSession(title, nil)
+			status = http.StatusCreated
+		} else {
+			id := chi.URLParam(r, "id")
+			action, _ := body["action"].(string)
+			var name *string
+			var pinned, archived *bool
+			switch action {
+			case "rename":
+				if !onlyFields(body, "action", "title") {
+					jsonError(w, "Unsupported session action or fields", 400)
+					return
+				}
+				title, ok := body["title"].(string)
+				if !ok {
+					jsonError(w, "title is required", 400)
+					return
+				}
+				name = &title
+			case "pin":
+				if !onlyFields(body, "action", "pinned") {
+					jsonError(w, "Unsupported session action or fields", 400)
+					return
+				}
+				value, ok := body["pinned"].(bool)
+				if !ok {
+					jsonError(w, "pinned must be boolean", 400)
+					return
+				}
+				pinned = &value
+			case "archive", "restore":
+				if !onlyFields(body, "action") {
+					jsonError(w, "Unsupported session action or fields", 400)
+					return
+				}
+				value := action == "archive"
+				archived = &value
+			default:
+				jsonError(w, "Unsupported session action or fields", 400)
+				return
+			}
+			session, err = database.UpdateSession(id, name, pinned, archived)
+		}
+		if err != nil {
+			sessionError(w, err)
+			return
+		}
+		if broker != nil {
+			broker.Broadcast(sse.Event{Type: "sessions_changed", Data: map[string]any{}})
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(map[string]any{"session": classicSession(*session)})
+	}
+}
+
+func classicSession(session db.ChatSession) map[string]any {
+	state := "idle"
+	if session.IsRunning {
+		state = "running"
+	} else if session.QueuedCount > 0 {
+		state = "queued"
+	}
+	return map[string]any{"id": session.ID, "name": session.Name, "title": session.Name, "parent_id": session.ParentID, "parent_session_id": session.ParentID, "archived": session.Archived, "pinned": session.Pinned, "created_at": session.CreatedAt, "updated_at": session.UpdatedAt, "archived_at": session.ArchivedAt, "archived_at_source": session.ArchivedAtSource, "message_count": session.MessageCount, "last_message_at": session.LastMessageAt, "last_message_id": session.LastMessageID, "running": session.IsRunning, "scope": map[string]any{"agent_id": "web"}, "state": map[string]any{"status": state, "queue_count": session.QueuedCount, "pinned": session.Pinned, "archived_at": session.ArchivedAt, "archived_at_source": session.ArchivedAtSource}, "capabilities": map[string]any{"fork": false}}
+}
+
+func onlyFields(value map[string]any, fields ...string) bool {
+	allowed := map[string]bool{}
+	for _, field := range fields {
+		allowed[field] = true
+	}
+	for field := range value {
+		if !allowed[field] {
+			return false
+		}
+	}
+	return len(value) > 0
+}
+func sessionError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, db.ErrSessionNotFound):
+		jsonError(w, "Session not found", 404)
+	case errors.Is(err, db.ErrSessionConflict), strings.Contains(err.Error(), "Cannot archive"), strings.Contains(err.Error(), "Restore"):
+		jsonError(w, err.Error(), 409)
+	default:
+		jsonError(w, err.Error(), 400)
+	}
+}
+
+func normalizeSessionID(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "default"
+	}
+	return value
+}

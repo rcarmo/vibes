@@ -172,9 +172,15 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 			jsonError(w, "content is required", http.StatusBadRequest)
 			return
 		}
-		sessionID := strings.TrimSpace(req.SessionID)
-		if sessionID == "" {
-			sessionID = "default"
+		sessionID := normalizeSessionID(req.SessionID)
+		session, err := database.GetSession(sessionID)
+		if err != nil {
+			sessionError(w, err)
+			return
+		}
+		if session.Archived {
+			jsonError(w, "Session is archived", http.StatusConflict)
+			return
 		}
 		requestID := strings.TrimSpace(req.ClientRequestID)
 		if requestID == "" {
@@ -208,7 +214,7 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 					providerID = provider.ID()
 					model = provider.Status().Model
 				}
-				postID, eventData, err := storeLocalAgentResponse(database, cmd, registry, providerID, model)
+				postID, eventData, err := storeLocalAgentResponse(database, cmd, registry, providerID, model, sessionID)
 				if err != nil {
 					jsonError(w, err.Error(), http.StatusInternalServerError)
 					return
@@ -290,10 +296,11 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 
 		// Store the user message
 		interaction := db.InteractionData{
-			Type:     "user_message",
-			Content:  req.Content,
-			MediaIDs: req.MediaIDs,
-			Backend:  &backendMeta,
+			Type:      "user_message",
+			Content:   req.Content,
+			SessionID: sessionID,
+			MediaIDs:  req.MediaIDs,
+			Backend:   &backendMeta,
 		}
 		if req.ThreadID != nil {
 			interaction.ThreadID = req.ThreadID
@@ -413,12 +420,14 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 
 			// Store agent response (content was streamed via SSE draft events)
 			agentData := db.InteractionData{
-				Type:     "agent_response",
-				Content:  finalContent,
-				AgentID:  activeProvider.ID(),
-				ThreadID: &threadID,
-				Model:    activeProvider.Status().Model,
-				Backend:  &responseBackend,
+				Type:      "agent_response",
+				SessionID: sessionID,
+				TurnID:    admitted.TurnID,
+				Content:   finalContent,
+				AgentID:   activeProvider.ID(),
+				ThreadID:  &threadID,
+				Model:     activeProvider.Status().Model,
+				Backend:   &responseBackend,
 			}
 			respData, _ := db.MarshalInteraction(agentData)
 			respID, err := database.InsertInteraction(respData)
@@ -471,14 +480,15 @@ func backendMetadataFor(registry *agent.Registry, providerID, model, mode string
 	return meta
 }
 
-func storeLocalAgentResponse(database *db.DB, cmd *SlashCommandResult, registry *agent.Registry, providerID, model string) (int64, map[string]interface{}, error) {
+func storeLocalAgentResponse(database *db.DB, cmd *SlashCommandResult, registry *agent.Registry, providerID, model, sessionID string) (int64, map[string]interface{}, error) {
 	backend := backendMetadataFor(registry, providerID, model, "local_command")
 	payload := db.InteractionData{
-		Type:    "agent_response",
-		Content: cmd.Message,
-		AgentID: providerID,
-		Model:   model,
-		Backend: &backend,
+		Type:      "agent_response",
+		SessionID: sessionID,
+		Content:   cmd.Message,
+		AgentID:   providerID,
+		Model:     model,
+		Backend:   &backend,
 	}
 	data, err := db.MarshalInteraction(payload)
 	if err != nil {

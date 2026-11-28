@@ -1,0 +1,84 @@
+package routes
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/rcarmo/vibes/internal/db"
+	"github.com/rcarmo/vibes/internal/server/sse"
+)
+
+func sessionRouter(t *testing.T) (http.Handler, *db.DB) {
+	database, err := db.Open(t.TempDir() + "/sessions.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := chi.NewRouter()
+	r.Route("/api/sessions", Sessions(database, sse.NewBroker()))
+	return r, database
+}
+func callSession(t *testing.T, router http.Handler, method, path string, body any) *httptest.ResponseRecorder {
+	var in bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&in).Encode(body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := httptest.NewRequest(method, path, &in)
+	req.Header.Set("Content-Type", "application/json")
+	out := httptest.NewRecorder()
+	router.ServeHTTP(out, req)
+	return out
+}
+
+func TestSessionHTTPCompatibility(t *testing.T) {
+	router, database := sessionRouter(t)
+	defer database.Close()
+	created := callSession(t, router, "POST", "/api/sessions", map[string]any{"title": "Session one", "agent_id": "web"})
+	if created.Code != 201 {
+		t.Fatalf("create=%d %s", created.Code, created.Body.String())
+	}
+	var payload struct {
+		Session struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+		} `json:"session"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	id := payload.Session.ID
+	cases := []struct {
+		path string
+		body any
+		code int
+	}{{"/api/sessions/" + id, map[string]any{"action": "rename", "title": "Renamed"}, 200}, {"/api/sessions/" + id, map[string]any{"action": "pin", "pinned": true}, 200}, {"/api/sessions/" + id, map[string]any{"action": "archive"}, 200}, {"/api/sessions/" + id, map[string]any{"action": "restore"}, 200}}
+	for _, tc := range cases {
+		out := callSession(t, router, "PATCH", tc.path, tc.body)
+		if out.Code != tc.code {
+			t.Fatalf("%s=%d %s", tc.path, out.Code, out.Body.String())
+		}
+	}
+	list := callSession(t, router, "GET", "/api/sessions?include_archived=true", nil)
+	if list.Code != 200 || !bytes.Contains(list.Body.Bytes(), []byte(`"runtime_isolation":false`)) || !bytes.Contains(list.Body.Bytes(), []byte(`"title":"Renamed"`)) {
+		t.Fatalf("list=%d %s", list.Code, list.Body.String())
+	}
+	fork := callSession(t, router, "POST", "/api/sessions/"+id+"/fork", nil)
+	if fork.Code != 501 {
+		t.Fatalf("fork=%d %s", fork.Code, fork.Body.String())
+	}
+}
+
+func TestSessionHTTPRejectsUnsupportedShapes(t *testing.T) {
+	router, database := sessionRouter(t)
+	defer database.Close()
+	for _, out := range []*httptest.ResponseRecorder{callSession(t, router, "POST", "/api/sessions", map[string]any{"title": "x", "parent_id": "bad"}), callSession(t, router, "PATCH", "/api/sessions/default", map[string]any{"action": "pin"}), callSession(t, router, "PATCH", "/api/sessions/default", map[string]any{"action": "archive", "extra": true}), callSession(t, router, "GET", "/api/sessions?bad=true", nil)} {
+		if out.Code < 400 {
+			t.Fatalf("response=%d %s", out.Code, out.Body.String())
+		}
+	}
+}

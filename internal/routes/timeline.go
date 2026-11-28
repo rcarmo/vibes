@@ -53,6 +53,7 @@ func Hashtags(database *db.DB) func(r chi.Router) {
 func getTimeline(database *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		limit := intQuery(r, "limit", 20)
+		sessionID := r.URL.Query().Get("session_id")
 		var beforeID *int64
 		if b := r.URL.Query().Get("before_id"); b != "" {
 			if id, err := strconv.ParseInt(b, 10, 64); err == nil {
@@ -60,7 +61,7 @@ func getTimeline(database *db.DB) http.HandlerFunc {
 			}
 		}
 
-		posts, err := database.GetTimeline(limit, beforeID)
+		posts, err := database.GetTimelineForSession(sessionID, limit, beforeID)
 		if err != nil {
 			jsonError(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -135,8 +136,9 @@ func getHashtag(database *db.DB) http.HandlerFunc {
 func createPost(database *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Content  string  `json:"content"`
-			MediaIDs []int64 `json:"media_ids"`
+			Content   string  `json:"content"`
+			SessionID string  `json:"session_id"`
+			MediaIDs  []int64 `json:"media_ids"`
 		}
 		if err := decodeJSON(r, &req); err != nil {
 			jsonError(w, "invalid request body", http.StatusBadRequest)
@@ -147,7 +149,13 @@ func createPost(database *db.DB) http.HandlerFunc {
 			return
 		}
 
-		data, _ := db.MarshalInteraction(db.NewUserMessage(req.Content, req.MediaIDs))
+		interaction := db.NewUserMessage(req.Content, req.MediaIDs)
+		interaction.SessionID = normalizeSessionID(req.SessionID)
+		if _, err := database.GetSession(interaction.SessionID); err != nil {
+			sessionError(w, err)
+			return
+		}
+		data, _ := db.MarshalInteraction(interaction)
 		id, err := database.InsertInteraction(data)
 		if err != nil {
 			jsonError(w, err.Error(), http.StatusInternalServerError)
@@ -162,9 +170,10 @@ func createPost(database *db.DB) http.HandlerFunc {
 func createReply(database *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			ThreadID int64   `json:"thread_id"`
-			Content  string  `json:"content"`
-			MediaIDs []int64 `json:"media_ids"`
+			ThreadID  int64   `json:"thread_id"`
+			Content   string  `json:"content"`
+			SessionID string  `json:"session_id"`
+			MediaIDs  []int64 `json:"media_ids"`
 		}
 		if err := decodeJSON(r, &req); err != nil {
 			jsonError(w, "invalid request body", http.StatusBadRequest)
@@ -176,10 +185,15 @@ func createReply(database *db.DB) http.HandlerFunc {
 		}
 
 		interaction := db.InteractionData{
-			Type:     "user_message",
-			Content:  req.Content,
-			ThreadID: &req.ThreadID,
-			MediaIDs: req.MediaIDs,
+			Type:      "user_message",
+			Content:   req.Content,
+			SessionID: normalizeSessionID(req.SessionID),
+			ThreadID:  &req.ThreadID,
+			MediaIDs:  req.MediaIDs,
+		}
+		if _, err := database.GetSession(interaction.SessionID); err != nil {
+			sessionError(w, err)
+			return
 		}
 		data, _ := db.MarshalInteraction(interaction)
 		id, err := database.InsertInteraction(data)

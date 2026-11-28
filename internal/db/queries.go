@@ -571,8 +571,10 @@ type InteractionData struct {
 	Backend       *BackendMetadata `json:"backend,omitempty"`
 	BackendSwitch *BackendSwitch   `json:"backend_switch,omitempty"`
 	// Agent-specific fields
-	Model  string `json:"model,omitempty"`
-	Tokens *int   `json:"tokens,omitempty"`
+	Model     string `json:"model,omitempty"`
+	Tokens    *int   `json:"tokens,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
+	TurnID    string `json:"turn_id,omitempty"`
 }
 
 // NewUserMessage creates an InteractionData for a user message.
