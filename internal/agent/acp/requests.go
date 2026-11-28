@@ -20,6 +20,11 @@ func (p *Provider) handleClientRequest(idRaw json.RawMessage, msg map[string]jso
 		params = map[string]interface{}{}
 	}
 
+	if method == "session/request_permission" && !p.acceptsClientServiceRequests() {
+		p.sendErrorResponse(id, -32001, "permission request is stale or the turn is no longer active")
+		return
+	}
+
 	switch method {
 	case "fs/read_text_file":
 		result, err := p.readTextFile(params)
@@ -68,6 +73,18 @@ func jsonRPCIDString(id interface{}) string {
 	}
 }
 
+func (p *Provider) acceptsClientServiceRequests() bool {
+	p.turnMu.Lock()
+	completed := p.completedTurn
+	p.turnMu.Unlock()
+	select {
+	case <-p.done:
+		return false
+	default:
+		return !completed
+	}
+}
+
 func (p *Provider) sendResultResponse(id interface{}, result interface{}) {
 	resp := map[string]interface{}{
 		"jsonrpc": "2.0",
@@ -92,6 +109,11 @@ func (p *Provider) sendErrorResponse(id interface{}, code int, message string) {
 func (p *Provider) writeJSON(msg map[string]interface{}) {
 	if p.writer == nil {
 		return
+	}
+	select {
+	case <-p.done:
+		return
+	default:
 	}
 	data, _ := json.Marshal(msg)
 	p.writeMu.Lock()

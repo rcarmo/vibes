@@ -37,6 +37,20 @@ func TestACPSubprocessLifecycleAndRecovery(t *testing.T) {
 	if got := p.CollectedDraft(); got != "hello acknowledged" {
 		t.Fatalf("draft=%q", got)
 	}
+	time.Sleep(30 * time.Millisecond)
+	if got := p.CollectedDraft(); got != "hello acknowledged" {
+		t.Fatalf("late update changed completed draft: %q", got)
+	}
+	select {
+	case event := <-p.Events():
+		if event.Type == "draft" {
+			data, _ := event.Data.(map[string]string)
+			if data["text"] == " late" {
+				t.Fatal("late draft event was forwarded")
+			}
+		}
+	default:
+	}
 	if p.Status().State != "idle" {
 		t.Fatalf("status=%#v", p.Status())
 	}
@@ -73,6 +87,10 @@ func runFakeACPChild() {
 			next++
 			writeFake(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "hello acknowledged"}}}})
 			writeFake(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{"stopReason": "end_turn"}})
+			go func() {
+				time.Sleep(15 * time.Millisecond)
+				writeFake(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": " late"}}}})
+			}()
 		case "session/cancel":
 			return
 		}

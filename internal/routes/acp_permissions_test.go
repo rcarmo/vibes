@@ -101,7 +101,7 @@ func TestWireACPLocalServiceBypassesWhitelistAutoApprove(t *testing.T) {
 	sseBroker := sse.NewBroker()
 	client := sseBroker.Subscribe("test")
 	broker := NewPermissionBroker(sseBroker, time.Second, database)
-	wireACPPermissionHandlers(registry, broker)
+	wireACPPermissionHandlers(registry, nil, broker)
 
 	plan := acp.WriteTextPlan{Root: "/workspace", ResolvedPath: "/workspace/new.txt", Bytes: 5}
 	decisionCh := make(chan acp.WriteTextPermissionDecision, 1)
@@ -173,7 +173,7 @@ func wiredACPProviderForTest(t *testing.T, timeout time.Duration) (*acp.Provider
 	}
 	t.Cleanup(func() { database.Close() })
 	broker := NewPermissionBroker(sseBroker, timeout, database)
-	wireACPPermissionHandlers(registry, broker)
+	wireACPPermissionHandlers(registry, nil, broker)
 	return provider, broker, client, database
 }
 

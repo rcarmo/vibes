@@ -203,3 +203,83 @@ func TestConcurrentInitializationIsAllowedAcrossThreads(t *testing.T) {
 		}
 	}
 }
+
+type eventGenerationStub struct {
+	generationStub
+	events chan Event
+}
+
+func (p *eventGenerationStub) Events() <-chan Event { return p.events }
+
+func TestThreadManagerFencesBufferedEventsFromRetiredGeneration(t *testing.T) {
+	m := NewThreadManager()
+	created := 0
+	var first, second *eventGenerationStub
+	m.Register("codex", func(context.Context) (Provider, error) {
+		created++
+		p := &eventGenerationStub{events: make(chan Event, 2)}
+		if created == 1 {
+			first = p
+		} else {
+			second = p
+		}
+		return p, nil
+	})
+	lease, _, err := m.Acquire(context.Background(), 12, "codex", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease.Release()
+	lease, _, err = m.Acquire(context.Background(), 12, "codex", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease.Release()
+	defer m.Shutdown(context.Background())
+	first.events <- Event{Type: "draft", Data: map[string]any{"text": "stale"}}
+	second.events <- Event{Type: "draft", Data: map[string]any{"text": "current"}}
+	select {
+	case event := <-m.Events():
+		data := event.Data.(map[string]any)
+		if data["text"] != "current" || data["thread_backend_generation"] != 2 {
+			t.Fatalf("event=%#v", event)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("current event missing")
+	}
+	select {
+	case event := <-m.Events():
+		t.Fatalf("stale event forwarded: %#v", event)
+	case <-time.After(30 * time.Millisecond):
+	}
+}
+
+type configuredStub struct {
+	generationStub
+	configured bool
+}
+
+func TestThreadManagerConfiguresEachNewProvider(t *testing.T) {
+	m := NewThreadManager()
+	var created []*configuredStub
+	m.Register("codex", func(context.Context) (Provider, error) {
+		p := &configuredStub{}
+		created = append(created, p)
+		return p, nil
+	})
+	m.ConfigureProvider("codex", func(provider Provider) { provider.(*configuredStub).configured = true })
+	lease, _, err := m.Acquire(context.Background(), 8, "codex", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease.Release()
+	lease, _, err = m.Acquire(context.Background(), 8, "codex", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease.Release()
+	m.Shutdown(context.Background())
+	if len(created) != 2 || !created[0].configured || !created[1].configured {
+		t.Fatalf("created=%#v", created)
+	}
+}

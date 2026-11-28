@@ -19,15 +19,11 @@ type acpLocalServiceAuditProvider interface {
 	SetLocalServiceAuditRecorder(acp.LocalServiceAuditRecorder)
 }
 
-func wireACPPermissionHandlers(registry *agent.Registry, broker *PermissionBroker) {
+func wireACPPermissionHandlers(registry *agent.Registry, threadAgents *agent.ThreadManager, broker *PermissionBroker) {
 	if registry == nil || broker == nil {
 		return
 	}
-	for _, id := range registry.List() {
-		provider, err := registry.Get(id)
-		if err != nil {
-			continue
-		}
+	configure := func(provider agent.Provider) {
 		if p, ok := provider.(acpPermissionProvider); ok {
 			p.SetPermissionHandler(func(req acp.PermissionRequest) (string, error) {
 				options := acpOptionsToRouteOptions(req.Options)
@@ -41,6 +37,16 @@ func wireACPPermissionHandlers(registry *agent.Registry, broker *PermissionBroke
 			p.SetLocalServiceAuditRecorder(acp.LocalServiceAuditRecorderFunc(func(event acp.LocalServiceAuditEvent) {
 				broadcastLocalServiceAudit(broker, event)
 			}))
+		}
+	}
+	for _, id := range registry.List() {
+		provider, err := registry.Get(id)
+		if err != nil {
+			continue
+		}
+		configure(provider)
+		if threadAgents != nil && threadAgents.IsIsolated(id) {
+			threadAgents.ConfigureProvider(id, configure)
 		}
 	}
 }

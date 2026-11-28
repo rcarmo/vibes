@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -16,12 +17,16 @@ const providerInitShutdownTimeout = 5 * time.Second
 // ProviderFactory starts a fresh provider for one thread generation.
 type ProviderFactory func(ctx context.Context) (Provider, error)
 
+type ProviderConfigurer func(Provider)
+
 type threadGeneration struct {
 	backendID  string
 	generation int
 	provider   Provider
 	cancel     context.CancelFunc
 	busy       bool
+	retired    atomic.Bool
+	emitMu     sync.Mutex
 }
 
 // ThreadReservation protects admission and provider creation for one thread.
@@ -68,6 +73,7 @@ func (l *ThreadLease) Provider() Provider { return l.entry.provider }
 type ThreadManager struct {
 	mu           sync.Mutex
 	factories    map[string]ProviderFactory
+	configurers  map[string]ProviderConfigurer
 	threads      map[int64]*threadGeneration
 	reservations map[int64]*ThreadReservation
 	events       chan Event
@@ -76,6 +82,7 @@ type ThreadManager struct {
 func NewThreadManager() *ThreadManager {
 	return &ThreadManager{
 		factories:    make(map[string]ProviderFactory),
+		configurers:  make(map[string]ProviderConfigurer),
 		threads:      make(map[int64]*threadGeneration),
 		reservations: make(map[int64]*ThreadReservation),
 		events:       make(chan Event, 256),
@@ -86,6 +93,16 @@ func (m *ThreadManager) Register(backendID string, factory ProviderFactory) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.factories[backendID] = factory
+}
+
+// ConfigureProvider applies host-owned callbacks to each thread process after
+// creation and before initialization. ACP permission and audit mediators are
+// intentionally attached through this hook instead of to the registry's
+// descriptor-only provider placeholder.
+func (m *ThreadManager) ConfigureProvider(backendID string, configure ProviderConfigurer) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.configurers[backendID] = configure
 }
 
 func (m *ThreadManager) IsIsolated(backendID string) bool {
@@ -141,6 +158,7 @@ func (m *ThreadManager) AcquireReserved(ctx context.Context, reservation *Thread
 		return nil, true, fmt.Errorf("thread reservation is stale")
 	}
 	factory := m.factories[backendID]
+	configure := m.configurers[backendID]
 	entry := m.threads[threadID]
 	if entry != nil && entry.busy {
 		m.mu.Unlock()
@@ -160,6 +178,9 @@ func (m *ThreadManager) AcquireReserved(ctx context.Context, reservation *Thread
 		reservation.Release()
 		return nil, true, err
 	}
+	if configure != nil {
+		configure(provider)
+	}
 	child, cancel := context.WithCancel(context.Background())
 	if err := initializeProvider(ctx, provider); err != nil {
 		cancel()
@@ -177,6 +198,11 @@ func (m *ThreadManager) AcquireReserved(ctx context.Context, reservation *Thread
 		return nil, true, fmt.Errorf("thread reservation is stale")
 	}
 	old := m.threads[threadID]
+	if old != nil {
+		old.emitMu.Lock()
+		old.retired.Store(true)
+		old.emitMu.Unlock()
+	}
 	m.threads[threadID] = newEntry
 	delete(m.reservations, threadID)
 	go m.forward(child, threadID, backendID, generation, provider)
@@ -236,13 +262,34 @@ func (m *ThreadManager) forward(ctx context.Context, threadID int64, backendID s
 			data["thread_id"] = threadID
 			data["backend_id"] = backendID
 			data["thread_backend_generation"] = generation
+			entry := m.entryForForward(threadID, provider, backendID, generation)
+			if entry == nil || entry.retired.Load() {
+				return
+			}
+			entry.emitMu.Lock()
+			if entry.retired.Load() {
+				entry.emitMu.Unlock()
+				return
+			}
 			select {
 			case m.events <- Event{Type: event.Type, Data: data}:
 			case <-ctx.Done():
+				entry.emitMu.Unlock()
 				return
 			}
+			entry.emitMu.Unlock()
 		}
 	}
+}
+
+func (m *ThreadManager) entryForForward(threadID int64, provider Provider, backendID string, generation int) *threadGeneration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	entry := m.threads[threadID]
+	if entry == nil || entry.provider != provider || entry.backendID != backendID || entry.generation != generation {
+		return nil
+	}
+	return entry
 }
 
 func (m *ThreadManager) Get(threadID int64) (Provider, string, int, bool) {

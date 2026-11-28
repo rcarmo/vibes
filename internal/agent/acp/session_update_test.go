@@ -112,3 +112,52 @@ func TestClientRequestHandlerDoesNotBlockReaderDispatch(t *testing.T) {
 }
 
 type testBuffer struct{ bytes.Buffer }
+
+func TestPromptTurnRejectsOverlapAndCancellationFencesUpdates(t *testing.T) {
+	p := New(Config{ID: "fake"})
+	p.writer = &testBuffer{}
+	entered, release := make(chan struct{}), make(chan struct{})
+	p.pending.Store(int64(1), make(chan json.RawMessage, 1))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		turnCtx, turn, err := p.beginPromptTurn(ctx)
+		if err != nil {
+			return
+		}
+		close(entered)
+		<-turnCtx.Done()
+		p.endPromptTurn(turn.id)
+		close(release)
+	}()
+	<-entered
+	if _, _, err := p.beginPromptTurn(context.Background()); !errors.Is(err, agent.ErrThreadBusy) {
+		t.Fatalf("overlap=%v", err)
+	}
+	p.Cancel()
+	<-release
+	payload, _ := json.Marshal(map[string]any{"update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "late"}}})
+	p.routeSessionUpdate(payload)
+	if got := p.CollectedDraft(); got != "" {
+		t.Fatalf("late draft=%q", got)
+	}
+}
+
+func TestPermissionReplyIsRejectedAfterTurnCompletion(t *testing.T) {
+	p := New(Config{})
+	var out bytes.Buffer
+	p.writer = &out
+	p.completedTurn = true
+	p.handleClientRequest(json.RawMessage(`77`), map[string]json.RawMessage{"method": json.RawMessage(`"session/request_permission"`), "params": json.RawMessage(`{"options":[{"id":"ok","name":"OK","kind":"allow_once"}]}`)})
+	var response struct {
+		Error *struct {
+			Code int `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Error == nil || response.Error.Code != -32001 {
+		t.Fatalf("response=%s", out.String())
+	}
+}

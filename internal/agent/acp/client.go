@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -41,6 +42,13 @@ type Config struct {
 }
 
 // Provider implements agent.Provider for ACP agents using raw JSON-RPC.
+var ErrProcessExited = errors.New("ACP process exited")
+
+type promptTurn struct {
+	id     uint64
+	cancel context.CancelFunc
+}
+
 type Provider struct {
 	cfg          Config
 	proc         *transport.Subprocess
@@ -54,6 +62,11 @@ type Provider struct {
 	done         chan struct{}
 	doneOnce     sync.Once
 	requestLimit chan struct{}
+
+	turnMu        sync.Mutex
+	activeTurn    *promptTurn
+	completedTurn bool
+	nextTurnID    atomic.Uint64
 
 	// Accumulated draft text for the current turn
 	draftMu   sync.Mutex
@@ -213,8 +226,14 @@ func (p *Provider) PromptRequest(ctx context.Context, req agent.PromptRequest) e
 	if p.writer == nil {
 		return fmt.Errorf("ACP agent %s is not initialized", p.cfg.ID)
 	}
-	p.setStatus(agent.ProviderStatus{State: "busy", Model: p.status.Model})
-	defer p.setStatus(agent.ProviderStatus{State: "idle", Model: p.status.Model})
+	turnCtx, turn, err := p.beginPromptTurn(ctx)
+	if err != nil {
+		return err
+	}
+	defer p.endPromptTurn(turn.id)
+	status := p.Status()
+	p.setStatus(agent.ProviderStatus{State: "busy", Model: status.Model})
+	defer p.setIdleIfBusy()
 
 	// Reset draft accumulator
 	p.draftMu.Lock()
@@ -230,8 +249,16 @@ func (p *Provider) PromptRequest(ctx context.Context, req agent.PromptRequest) e
 		"prompt":    renderPromptBlocks(req),
 	}
 
-	_, err := p.sendRequestAsyncContext(ctx, "session/prompt", params)
+	_, err = p.sendRequestAsyncContext(turnCtx, "session/prompt", params)
 	if err != nil {
+		if errors.Is(err, context.Canceled) && ctx.Err() == nil {
+			select {
+			case <-p.done:
+				err = ErrProcessExited
+			default:
+				err = agent.ErrCancelled
+			}
+		}
 		select {
 		case p.events <- agent.Event{Type: "error", Data: err.Error()}:
 		default:
@@ -243,6 +270,7 @@ func (p *Provider) PromptRequest(ctx context.Context, req agent.PromptRequest) e
 
 // Cancel aborts the current prompt.
 func (p *Provider) Cancel() error {
+	p.cancelPromptTurn()
 	sessionID := p.currentSessionID()
 	if sessionID == "" {
 		return nil
@@ -254,6 +282,7 @@ func (p *Provider) Cancel() error {
 
 // Shutdown stops the ACP agent subprocess.
 func (p *Provider) Shutdown(ctx context.Context) error {
+	p.cancelPromptTurn()
 	p.setStatus(agent.ProviderStatus{State: "stopped"})
 	if p.proc != nil {
 		err := p.proc.Close()
@@ -384,7 +413,7 @@ func (p *Provider) waitForRequest(ctx context.Context, id int64, ch <-chan json.
 		return nil, ctx.Err()
 	case <-p.done:
 		p.pending.Delete(id)
-		return nil, fmt.Errorf("ACP process exited")
+		return nil, ErrProcessExited
 	}
 }
 
@@ -405,7 +434,9 @@ func (p *Provider) sendNotification(method string, params interface{}) error {
 func (p *Provider) receiveLoop() {
 	defer func() {
 		p.doneOnce.Do(func() { close(p.done) })
-		p.setStatus(agent.ProviderStatus{State: "stopped"})
+		p.cancelPromptTurn()
+		status := p.Status()
+		p.setStatus(agent.ProviderStatus{State: "stopped", Model: status.Model})
 	}()
 	for p.scanner.Scan() {
 		line := p.scanner.Bytes()
@@ -468,7 +499,56 @@ func (p *Provider) receiveLoop() {
 	}
 }
 
+func (p *Provider) beginPromptTurn(parent context.Context) (context.Context, *promptTurn, error) {
+	ctx, cancel := context.WithCancel(parent)
+	turn := &promptTurn{id: p.nextTurnID.Add(1), cancel: cancel}
+	p.turnMu.Lock()
+	if p.activeTurn != nil {
+		p.turnMu.Unlock()
+		cancel()
+		return nil, nil, agent.ErrThreadBusy
+	}
+	p.activeTurn = turn
+	p.completedTurn = false
+	p.turnMu.Unlock()
+	return ctx, turn, nil
+}
+
+func (p *Provider) endPromptTurn(turnID uint64) {
+	p.turnMu.Lock()
+	if p.activeTurn != nil && p.activeTurn.id == turnID {
+		p.activeTurn = nil
+		p.completedTurn = true
+	}
+	p.turnMu.Unlock()
+}
+
+func (p *Provider) cancelPromptTurn() {
+	p.turnMu.Lock()
+	turn := p.activeTurn
+	if turn != nil {
+		p.completedTurn = true
+	}
+	p.turnMu.Unlock()
+	if turn != nil {
+		turn.cancel()
+	}
+}
+
+func (p *Provider) setIdleIfBusy() {
+	status := p.Status()
+	if status.State == "busy" {
+		p.setStatus(agent.ProviderStatus{State: "idle", Model: status.Model})
+	}
+}
+
 func (p *Provider) routeSessionUpdate(paramsRaw json.RawMessage) {
+	p.turnMu.Lock()
+	acceptsUpdates := !p.completedTurn
+	p.turnMu.Unlock()
+	if !acceptsUpdates {
+		return
+	}
 	var params map[string]json.RawMessage
 	if err := json.Unmarshal(paramsRaw, &params); err != nil {
 		return
