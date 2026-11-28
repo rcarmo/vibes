@@ -2,31 +2,34 @@ package routes
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/rcarmo/vibes/internal/agent"
 	"github.com/rcarmo/vibes/internal/db"
 	"github.com/rcarmo/vibes/internal/server/sse"
 )
 
 // Agents mounts agent-related routes.
-func Agents(registry *agent.Registry, database *db.DB, broker *sse.Broker) func(r chi.Router) {
+func Agents(registry *agent.Registry, threadAgents *agent.ThreadManager, database *db.DB, broker *sse.Broker) func(r chi.Router) {
 	permissionBroker := NewPermissionBroker(broker, 30*time.Second, database)
 	wireACPPermissionHandlers(registry, permissionBroker)
 	queue := NewFollowUpQueue()
 	turnMgr := NewTurnManager()
 	return func(r chi.Router) {
 		r.Get("/", listAgents(registry))
-		r.Get("/status", getAgentStatus(registry))
+		r.Get("/status", getAgentStatus(registry, threadAgents))
 		r.Get("/providers", getProviders(registry))
 		r.Post("/providers/{id}/activate", activateProvider(registry))
-		r.Post("/{id}/message", sendAgentMessage(registry, database, broker))
-		r.Post("/{id}/cancel", cancelAgentTurn(registry, broker))
+		r.Post("/{id}/message", sendAgentMessage(registry, threadAgents, database, broker))
+		r.Post("/{id}/cancel", cancelAgentTurn(registry, threadAgents, broker))
 		r.Get("/models", getAgentModels(registry))
 		r.Get("/queue", getQueue(queue))
 		r.Post("/queue-remove", removeQueueItem(queue))
@@ -58,7 +61,7 @@ func listAgents(registry *agent.Registry) http.HandlerFunc {
 	}
 }
 
-func getAgentStatus(registry *agent.Registry) http.HandlerFunc {
+func getAgentStatus(registry *agent.Registry, threadAgents *agent.ThreadManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, err := registry.Get("default")
 		if err != nil {
@@ -66,12 +69,23 @@ func getAgentStatus(registry *agent.Registry) http.HandlerFunc {
 			return
 		}
 		status := p.Status()
+		turns := []agent.ProviderStatus{}
+		if threadAgents != nil {
+			turns = threadAgents.Snapshot()
+		}
+		active := "idle"
+		for _, turn := range turns {
+			if turn.Busy {
+				active = "busy"
+				break
+			}
+		}
 		jsonResp(w, map[string]interface{}{
-			"status":           status.State,
+			"status":           active,
 			"model":            status.Model,
 			"context_pct":      status.ContextPct,
 			"agent_id":         p.ID(),
-			"active_turns":     []interface{}{},
+			"active_turns":     turns,
 			"queued_followups": []interface{}{},
 			"pending_steers":   []interface{}{},
 		})
@@ -87,9 +101,24 @@ func getProviders(registry *agent.Registry) http.HandlerFunc {
 	}
 }
 
-func cancelAgentTurn(registry *agent.Registry, broker *sse.Broker) http.HandlerFunc {
+func cancelAgentTurn(registry *agent.Registry, threadAgents *agent.ThreadManager, broker *sse.Broker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
+		var req struct {
+			ThreadID *int64 `json:"thread_id"`
+		}
+		if r.Body != nil {
+			_ = json.NewDecoder(r.Body).Decode(&req)
+		}
+		if threadAgents != nil && req.ThreadID != nil {
+			if err := threadAgents.Cancel(*req.ThreadID); err != nil {
+				jsonError(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			broker.Broadcast(sse.Event{Type: "agent_status", Data: map[string]interface{}{"type": "cancelled", "thread_id": *req.ThreadID}})
+			jsonResp(w, map[string]any{"status": "cancelled", "thread_id": *req.ThreadID})
+			return
+		}
 		if id == "" {
 			id = "default"
 		}
@@ -122,16 +151,18 @@ func activateProvider(registry *agent.Registry) http.HandlerFunc {
 	}
 }
 
-func sendAgentMessage(registry *agent.Registry, database *db.DB, broker *sse.Broker) http.HandlerFunc {
+func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManager, database *db.DB, broker *sse.Broker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		agentID := chi.URLParam(r, "id")
 
 		var req struct {
-			Content   string                     `json:"content"`
-			ThreadID  *int64                     `json:"thread_id"`
-			MediaIDs  []int64                    `json:"media_ids"`
-			BackendID string                     `json:"backend_id"`
-			Context   []agent.PromptResourceLink `json:"context"`
+			Content         string                     `json:"content"`
+			ThreadID        *int64                     `json:"thread_id"`
+			MediaIDs        []int64                    `json:"media_ids"`
+			BackendID       string                     `json:"backend_id"`
+			Context         []agent.PromptResourceLink `json:"context"`
+			ClientRequestID string                     `json:"client_request_id"`
+			SessionID       string                     `json:"session_id"`
 		}
 		if err := decodeJSON(r, &req); err != nil {
 			jsonError(w, "invalid body", http.StatusBadRequest)
@@ -140,6 +171,14 @@ func sendAgentMessage(registry *agent.Registry, database *db.DB, broker *sse.Bro
 		if req.Content == "" {
 			jsonError(w, "content is required", http.StatusBadRequest)
 			return
+		}
+		sessionID := strings.TrimSpace(req.SessionID)
+		if sessionID == "" {
+			sessionID = "default"
+		}
+		requestID := strings.TrimSpace(req.ClientRequestID)
+		if requestID == "" {
+			requestID = "go-message-" + uuid.NewString()
 		}
 
 		selectedAgentID := strings.TrimSpace(req.BackendID)
@@ -202,6 +241,37 @@ func sendAgentMessage(registry *agent.Registry, database *db.DB, broker *sse.Bro
 
 		backendMeta := backendMetadataFor(registry, selectedAgentID, provider.Status().Model, "prompt")
 		backendMeta.ThreadBackendGeneration = 1
+		fingerprintBytes, err := json.Marshal(struct {
+			Content   string                     `json:"content"`
+			ThreadID  *int64                     `json:"thread_id"`
+			MediaIDs  []int64                    `json:"media_ids"`
+			BackendID string                     `json:"backend_id"`
+			Context   []agent.PromptResourceLink `json:"context"`
+		}{req.Content, req.ThreadID, req.MediaIDs, selectedAgentID, req.Context})
+		if err != nil {
+			jsonError(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		fingerprint := fmt.Sprintf("%x", sha256.Sum256(fingerprintBytes))
+		if recovered, err := database.RecoverPrompt(sessionID, requestID, fingerprint); err != nil {
+			if errors.Is(err, db.ErrReceiptConflict) {
+				jsonError(w, "client_request_id conflicts with prior content", http.StatusConflict)
+				return
+			}
+			jsonError(w, err.Error(), http.StatusInternalServerError)
+			return
+		} else if recovered != nil {
+			status := recovered.ResponseStatus
+			if status < 200 || status > 599 {
+				status = http.StatusAccepted
+			}
+			if recovered.State == "uncertain" {
+				status = http.StatusConflict
+			}
+			w.WriteHeader(status)
+			_, _ = w.Write(recovered.Result)
+			return
+		}
 		threadID := int64(0)
 		if req.ThreadID != nil {
 			threadID = *req.ThreadID
@@ -228,14 +298,24 @@ func sendAgentMessage(registry *agent.Registry, database *db.DB, broker *sse.Bro
 		if req.ThreadID != nil {
 			interaction.ThreadID = req.ThreadID
 		}
-		data, _ := db.MarshalInteraction(interaction)
-		postID, err := database.InsertInteraction(data)
+		data, err := db.MarshalInteraction(interaction)
 		if err != nil {
 			jsonError(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		var reservation *agent.ThreadReservation
+		admitted, err := database.AdmitPrompt(sessionID, requestID, fingerprint, data, req.ThreadID, backendMeta)
+		if err != nil {
+			if errors.Is(err, db.ErrReceiptConflict) {
+				jsonError(w, "client_request_id conflicts with prior content", http.StatusConflict)
+				return
+			}
+			jsonError(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		postID, threadID := admitted.PostID, admitted.ThreadID
 
-		if threadID == 0 {
+		if req.ThreadID == nil {
 			threadID = postID
 			threadBackend, _, _, err := switchThreadBackend(database, registry, threadID, backendMeta.ID)
 			if err != nil {
@@ -244,6 +324,21 @@ func sendAgentMessage(registry *agent.Registry, database *db.DB, broker *sse.Bro
 			}
 			if threadBackend != nil {
 				backendMeta.ThreadBackendGeneration = threadBackend.BackendGeneration
+			}
+		}
+
+		if threadAgents != nil {
+			var isolated bool
+			reservation, isolated, err = threadAgents.Reserve(threadID, selectedAgentID, backendMeta.ThreadBackendGeneration)
+			if err != nil {
+				result, _ := json.Marshal(map[string]string{"error": err.Error()})
+				_ = database.RejectPromptReceipt(sessionID, requestID, http.StatusConflict, result)
+				_ = database.DeleteInteraction(postID, false)
+				jsonError(w, err.Error(), http.StatusConflict)
+				return
+			}
+			if !isolated {
+				reservation = nil
 			}
 		}
 
@@ -256,18 +351,40 @@ func sendAgentMessage(registry *agent.Registry, database *db.DB, broker *sse.Bro
 		promptCtx := context.Background()
 		go func() {
 			promptReq := agent.PromptRequest{Text: req.Content, ThreadID: threadID, ResourceLinks: req.Context}
+			activeProvider := provider
+			lease, isolated, acquireErr := (*agent.ThreadLease)(nil), false, error(nil)
+			if threadAgents != nil {
+				if reservation != nil {
+					lease, isolated, acquireErr = threadAgents.AcquireReserved(promptCtx, reservation)
+				} else {
+					lease, isolated, acquireErr = threadAgents.Acquire(promptCtx, threadID, selectedAgentID, backendMeta.ThreadBackendGeneration)
+				}
+			}
+			if acquireErr != nil {
+				result, _ := json.Marshal(map[string]string{"error": acquireErr.Error()})
+				_ = database.RejectPromptReceipt(sessionID, requestID, http.StatusConflict, result)
+				broker.Broadcast(sse.Event{Type: "agent_error", Data: map[string]any{"error": acquireErr.Error(), "thread_id": threadID}})
+				return
+			}
+			if isolated && lease != nil {
+				defer lease.Release()
+				activeProvider = lease.Provider()
+			}
 			var err error
-			if richProvider, ok := provider.(agent.RichPromptProvider); ok {
+			if richProvider, ok := activeProvider.(agent.RichPromptProvider); ok {
 				err = richProvider.PromptRequest(promptCtx, promptReq)
 			} else {
-				err = provider.Prompt(promptCtx, req.Content, threadID)
+				err = activeProvider.Prompt(promptCtx, req.Content, threadID)
 			}
 			if err != nil {
 				if errors.Is(err, agent.ErrCancelled) || errors.Is(err, context.Canceled) {
-					broker.Broadcast(sse.Event{Type: "agent_status", Data: map[string]string{"type": "cancelled"}})
+					_ = database.MarkPromptReceiptUncertain(sessionID, requestID)
+					broker.Broadcast(sse.Event{Type: "agent_status", Data: map[string]interface{}{"type": "cancelled", "turn_id": admitted.TurnID, "thread_id": threadID}})
 					return
 				}
-				broker.Broadcast(sse.Event{Type: "agent_error", Data: map[string]string{"error": err.Error()}})
+				result, _ := json.Marshal(map[string]string{"error": err.Error()})
+				_ = database.RejectPromptReceipt(sessionID, requestID, http.StatusBadGateway, result)
+				broker.Broadcast(sse.Event{Type: "agent_error", Data: map[string]interface{}{"error": err.Error(), "thread_id": threadID}})
 				return
 			}
 
@@ -276,41 +393,54 @@ func sendAgentMessage(registry *agent.Registry, database *db.DB, broker *sse.Bro
 				CollectedDraft() string
 			}
 			finalContent := "(response delivered via streaming)"
-			if dc, ok := provider.(draftCollector); ok {
+			if dc, ok := activeProvider.(draftCollector); ok {
 				if draft := dc.CollectedDraft(); draft != "" {
 					finalContent = draft
 				}
 			}
 
-			responseBackend := backendMetadataFor(registry, selectedAgentID, provider.Status().Model, "response")
+			responseBackend := backendMetadataFor(registry, selectedAgentID, activeProvider.Status().Model, "response")
 			responseBackend.ThreadBackendGeneration = backendMeta.ThreadBackendGeneration
 
 			// Store agent response (content was streamed via SSE draft events)
 			agentData := db.InteractionData{
 				Type:     "agent_response",
 				Content:  finalContent,
-				AgentID:  provider.ID(),
+				AgentID:  activeProvider.ID(),
 				ThreadID: &threadID,
-				Model:    provider.Status().Model,
+				Model:    activeProvider.Status().Model,
 				Backend:  &responseBackend,
 			}
 			respData, _ := db.MarshalInteraction(agentData)
-			respID, _ := database.InsertInteraction(respData)
-
-			if post, err := database.GetInteraction(respID); err == nil {
-				broker.Broadcast(sse.Event{Type: "agent_response", Data: post})
+			respID, err := database.InsertInteraction(respData)
+			if err != nil {
+				_ = database.MarkPromptReceiptUncertain(sessionID, requestID)
+				broker.Broadcast(sse.Event{Type: "agent_error", Data: map[string]any{"error": err.Error(), "thread_id": threadID}})
+				return
 			}
+			post, err := database.GetInteraction(respID)
+			if err != nil {
+				_ = database.MarkPromptReceiptUncertain(sessionID, requestID)
+				return
+			}
+			completed, _ := json.Marshal(map[string]any{"id": postID, "thread_id": threadID, "turn_id": admitted.TurnID, "response_id": respID, "status": "completed", "client_request_id": requestID})
+			if err := database.ConfirmPromptReceipt(sessionID, requestID, completed); err != nil {
+				_ = database.MarkPromptReceiptUncertain(sessionID, requestID)
+			}
+			broker.Broadcast(sse.Event{Type: "agent_response", Data: post})
 		}()
 
-		// Return immediately with the user post ID
+		// Return the admitted turn and no-replay receipt immediately.
 		w.WriteHeader(http.StatusAccepted)
-		jsonResp(w, map[string]interface{}{
-			"id":        postID,
-			"thread_id": threadID,
-			"agent_id":  selectedAgentID,
-			"backend":   backendMeta,
-			"status":    "queued",
+		result, err := json.Marshal(map[string]interface{}{
+			"id": postID, "thread_id": threadID, "turn_id": admitted.TurnID, "agent_id": selectedAgentID,
+			"backend": backendMeta, "status": "queued", "client_request_id": requestID,
 		})
+		if err != nil {
+			jsonError(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write(result)
 	}
 }
 

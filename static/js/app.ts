@@ -1653,10 +1653,11 @@ function App() {
     }, [applyModelState]);
 
     const handleAbortTurn = useCallback(async () => {
-        await cancelAgentTurn(activeBackendId || 'default');
+        const threadID = agentStatus?.thread_id ?? pendingRequest?.thread_id ?? null;
+        await cancelAgentTurn(activeBackendId || 'default', threadID);
         clearAgentRunState();
         setAgentStatus({ type: 'cancelled', title: 'Stopping current turn…' });
-    }, [activeBackendId, clearAgentRunState]);
+    }, [activeBackendId, agentStatus?.thread_id, pendingRequest?.thread_id, clearAgentRunState]);
 
     useEffect(() => {
         loadAgents();

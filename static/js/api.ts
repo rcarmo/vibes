@@ -125,8 +125,11 @@ export async function sendAgentMessage(
 /**
  * Cancel the current turn for an agent/backend.
  */
-export async function cancelAgentTurn(agentId: string): Promise<any> {
-    return request(`/agent/${encodeURIComponent(agentId)}/cancel`, { method: 'POST' });
+export async function cancelAgentTurn(agentId: string, threadId: string | number | null = null): Promise<any> {
+    return request(`/agent/${encodeURIComponent(agentId)}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify(threadId == null ? {} : { thread_id: Number(threadId) }),
+    });
 }
 
 /**

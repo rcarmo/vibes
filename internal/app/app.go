@@ -29,12 +29,13 @@ import (
 
 // App is the top-level application container.
 type App struct {
-	Config     *config.Config
-	Router     chi.Router
-	DB         *db.DB
-	Agents     *agent.Registry
-	Extensions *extensions.Registry
-	SSE        *sse.Broker
+	Config       *config.Config
+	Router       chi.Router
+	DB           *db.DB
+	Agents       *agent.Registry
+	ThreadAgents *agent.ThreadManager
+	Extensions   *extensions.Registry
+	SSE          *sse.Broker
 }
 
 // New creates and wires the application.
@@ -47,6 +48,7 @@ func New(cfg *config.Config) (*App, error) {
 
 	// Create agent registry
 	agentRegistry := agent.NewRegistry()
+	threadAgents := agent.NewThreadManager()
 
 	// Create SSE broker with disconnect handling (fixes #9)
 	broker := sse.NewBroker()
@@ -63,6 +65,7 @@ func New(cfg *config.Config) (*App, error) {
 		slog.Info("all SSE clients disconnected, starting disconnect timer", "timeout", timeout)
 		disconnectTimer = time.AfterFunc(timeout, func() {
 			slog.Info("disconnect timeout expired, shutting down agents")
+			threadAgents.Shutdown(context.Background())
 			for _, id := range agentRegistry.List() {
 				if p, err := agentRegistry.Get(id); err == nil {
 					p.Shutdown(context.Background())
@@ -90,8 +93,8 @@ func New(cfg *config.Config) (*App, error) {
 	}
 	mcpServers = appendVibesMCPServer(mcpServers, cfg)
 	registerPiBackend(agentRegistry, cfg, workspaceDir())
-	registerACPBackend(agentRegistry, "copilot", "GitHub Copilot", cfg.CopilotAgent, cfg.CopilotEnabled, workspaceDir(), agentEnv, cfg.ACPDebug, mcpServers, cfg.ACPFSReadTextEnabled, cfg.ACPFSReadTextMaxBytes, cfg.ACPFSWriteTextEnabled, cfg.ACPFSWriteRoot, cfg.ACPFSWriteTextMaxBytes, cfg.ACPFSWriteAllowOverwrite)
-	registerACPBackend(agentRegistry, "codex", "Codex", cfg.CodexAgent, cfg.CodexEnabled, workspaceDir(), agentEnv, cfg.ACPDebug, mcpServers, cfg.ACPFSReadTextEnabled, cfg.ACPFSReadTextMaxBytes, cfg.ACPFSWriteTextEnabled, cfg.ACPFSWriteRoot, cfg.ACPFSWriteTextMaxBytes, cfg.ACPFSWriteAllowOverwrite)
+	registerACPBackend(agentRegistry, threadAgents, "copilot", "GitHub Copilot", cfg.CopilotAgent, cfg.CopilotEnabled, workspaceDir(), agentEnv, cfg.ACPDebug, mcpServers, cfg.ACPFSReadTextEnabled, cfg.ACPFSReadTextMaxBytes, cfg.ACPFSWriteTextEnabled, cfg.ACPFSWriteRoot, cfg.ACPFSWriteTextMaxBytes, cfg.ACPFSWriteAllowOverwrite)
+	registerACPBackend(agentRegistry, threadAgents, "codex", "Codex", cfg.CodexAgent, cfg.CodexEnabled, workspaceDir(), agentEnv, cfg.ACPDebug, mcpServers, cfg.ACPFSReadTextEnabled, cfg.ACPFSReadTextMaxBytes, cfg.ACPFSWriteTextEnabled, cfg.ACPFSWriteRoot, cfg.ACPFSWriteTextMaxBytes, cfg.ACPFSWriteAllowOverwrite)
 	if cfg.DefaultAgent != "" {
 		defaultBackend := cfg.DefaultAgent
 		if defaultBackend == "acp" {
@@ -103,11 +106,12 @@ func New(cfg *config.Config) (*App, error) {
 	}
 
 	app := &App{
-		Config:     cfg,
-		DB:         database,
-		Agents:     agentRegistry,
-		Extensions: extensions.NewRegistry(),
-		SSE:        broker,
+		Config:       cfg,
+		DB:           database,
+		Agents:       agentRegistry,
+		ThreadAgents: threadAgents,
+		Extensions:   extensions.NewRegistry(),
+		SSE:          broker,
 	}
 
 	// Set up HTTP router
@@ -137,7 +141,7 @@ func New(cfg *config.Config) (*App, error) {
 	r.Route("/hashtag", routes.Hashtags(database))
 	r.Route("/media", routes.Media(database))
 	r.Route("/workspace", routes.Workspace(workspaceDir(), database))
-	r.Route("/agent", routes.Agents(agentRegistry, database, broker))
+	r.Route("/agent", routes.Agents(agentRegistry, threadAgents, database, broker))
 
 	// Custom action endpoints (fixes #3)
 	actions, err := routes.LoadActions(cfg.ConfigPath)
@@ -295,6 +299,9 @@ func New(cfg *config.Config) (*App, error) {
 
 // Run starts the HTTP server and blocks until the context is cancelled.
 func (app *App) Run(ctx context.Context) error {
+	if err := app.DB.MarkActiveTurnsInterrupted(); err != nil {
+		return fmt.Errorf("mark interrupted turns: %w", err)
+	}
 	if err := app.initializeAgents(ctx); err != nil {
 		return err
 	}
@@ -335,6 +342,9 @@ func (app *App) initializeAgents(ctx context.Context) error {
 			slog.Warn("agent not found in registry", "id", id, "error", err)
 			continue
 		}
+		if app.ThreadAgents.IsIsolated(id) {
+			continue
+		}
 		if err := p.Initialize(ctx); err != nil {
 			// Log but don't fail - server should start even if agent init fails.
 			// This allows API/UI tests to run in CI without a working agent.
@@ -348,6 +358,7 @@ func (app *App) initializeAgents(ctx context.Context) error {
 }
 
 func (app *App) shutdownAgents() {
+	app.ThreadAgents.Shutdown(context.Background())
 	for _, id := range app.Agents.List() {
 		p, err := app.Agents.Get(id)
 		if err != nil {
@@ -360,7 +371,23 @@ func (app *App) shutdownAgents() {
 }
 
 func (app *App) forwardAgentEvents(ctx context.Context) {
+	go func() {
+		for {
+			select {
+			case event, ok := <-app.ThreadAgents.Events():
+				if !ok {
+					return
+				}
+				app.SSE.Broadcast(sse.Event{Type: "agent_" + event.Type, Data: event.Data})
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
 	for _, id := range app.Agents.List() {
+		if app.ThreadAgents.IsIsolated(id) {
+			continue
+		}
 		p, err := app.Agents.Get(id)
 		if err != nil {
 			continue
@@ -540,7 +567,7 @@ func commandDetected(command string) (bool, string) {
 	return true, ""
 }
 
-func registerACPBackend(registry *agent.Registry, id, label, command string, enabled bool, workDir string, env map[string]string, debug bool, mcpServers []acp.MCPServer, fsReadTextEnabled bool, fsReadTextMaxBytes int64, fsWriteTextEnabled bool, fsWriteRoot string, fsWriteTextMaxBytes int64, fsWriteAllowOverwrite bool) {
+func registerACPBackend(registry *agent.Registry, threadAgents *agent.ThreadManager, id, label, command string, enabled bool, workDir string, env map[string]string, debug bool, mcpServers []acp.MCPServer, fsReadTextEnabled bool, fsReadTextMaxBytes int64, fsWriteTextEnabled bool, fsWriteRoot string, fsWriteTextMaxBytes int64, fsWriteAllowOverwrite bool) {
 	detected, detectErr := commandDetected(command)
 	descriptor := agent.ProviderDescriptor{
 		ID:           id,
@@ -567,23 +594,26 @@ func registerACPBackend(registry *agent.Registry, id, label, command string, ena
 		return
 	}
 	parts := splitCommand(command)
-	provider := acp.New(acp.Config{
-		ID:                    id,
-		Command:               parts[0],
-		Args:                  parts[1:],
-		WorkDir:               workDir,
-		Env:                   env,
-		Debug:                 debug,
-		MCPServers:            mcpServers,
-		FSReadTextEnabled:     fsReadTextEnabled,
-		FSRoot:                workDir,
-		FSReadTextMaxBytes:    fsReadTextMaxBytes,
-		FSWriteTextEnabled:    fsWriteTextEnabled,
-		FSWriteRoot:           fsWriteRoot,
-		FSWriteTextMaxBytes:   fsWriteTextMaxBytes,
-		FSWriteAllowOverwrite: fsWriteAllowOverwrite,
-	})
-	registry.RegisterWithDescriptor(id, provider, descriptor)
+	makeProvider := func() agent.Provider {
+		return acp.New(acp.Config{
+			ID:                    id,
+			Command:               parts[0],
+			Args:                  parts[1:],
+			WorkDir:               workDir,
+			Env:                   env,
+			Debug:                 debug,
+			MCPServers:            mcpServers,
+			FSReadTextEnabled:     fsReadTextEnabled,
+			FSRoot:                workDir,
+			FSReadTextMaxBytes:    fsReadTextMaxBytes,
+			FSWriteTextEnabled:    fsWriteTextEnabled,
+			FSWriteRoot:           fsWriteRoot,
+			FSWriteTextMaxBytes:   fsWriteTextMaxBytes,
+			FSWriteAllowOverwrite: fsWriteAllowOverwrite,
+		})
+	}
+	threadAgents.Register(id, func(context.Context) (agent.Provider, error) { return makeProvider(), nil })
+	registry.RegisterWithDescriptor(id, makeProvider(), descriptor)
 }
 
 func registerPiBackend(registry *agent.Registry, cfg *config.Config, workDir string) {

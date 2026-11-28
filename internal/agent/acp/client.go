@@ -42,15 +42,18 @@ type Config struct {
 
 // Provider implements agent.Provider for ACP agents using raw JSON-RPC.
 type Provider struct {
-	cfg       Config
-	proc      *transport.Subprocess
-	writer    io.Writer
-	scanner   *bufio.Scanner
-	events    chan agent.Event
-	sessionID string
-	nextID    atomic.Int64
-	pending   sync.Map
-	writeMu   sync.Mutex
+	cfg          Config
+	proc         *transport.Subprocess
+	writer       io.Writer
+	scanner      *bufio.Scanner
+	events       chan agent.Event
+	sessionID    string
+	nextID       atomic.Int64
+	pending      sync.Map
+	writeMu      sync.Mutex
+	done         chan struct{}
+	doneOnce     sync.Once
+	requestLimit chan struct{}
 
 	// Accumulated draft text for the current turn
 	draftMu   sync.Mutex
@@ -66,9 +69,11 @@ type Provider struct {
 
 func New(cfg Config) *Provider {
 	return &Provider{
-		cfg:    cfg,
-		events: make(chan agent.Event, 256),
-		status: agent.ProviderStatus{State: "stopped"},
+		cfg:          cfg,
+		events:       make(chan agent.Event, 256),
+		status:       agent.ProviderStatus{State: "stopped"},
+		done:         make(chan struct{}),
+		requestLimit: make(chan struct{}, 16),
 	}
 }
 
@@ -152,7 +157,7 @@ func (p *Provider) Initialize(ctx context.Context) error {
 	p.scanner.Buffer(make([]byte, 1<<20), 1<<20) // 1 MB lines
 
 	// Initialize
-	initResult, err := p.sendRequest("initialize", map[string]interface{}{
+	initResult, err := p.sendRequestContext(ctx, "initialize", map[string]interface{}{
 		"protocolVersion":    1,
 		"clientInfo":         map[string]string{"name": "vibes-go", "version": "0.1.0"},
 		"clientCapabilities": p.clientCapabilities(),
@@ -174,15 +179,24 @@ func (p *Provider) Initialize(ctx context.Context) error {
 	if cwd == "" {
 		cwd, _ = os.Getwd()
 	}
-	sessResult, err := p.sendRequestAsync("session/new", p.sessionNewParams(cwd, caps))
+	sessResult, err := p.sendRequestAsyncContext(ctx, "session/new", p.sessionNewParams(cwd, caps))
 	if err != nil {
-		slog.Warn("new_session failed (agent may need auth)", "id", p.cfg.ID, "error", err)
-	} else if result, ok := sessResult.(map[string]interface{}); ok {
-		if sid, ok := result["sessionId"].(string); ok {
-			p.setSessionID(sid)
-		}
-		p.setSessionMetadata(parseSessionMetadata(result))
+		proc.Close()
+		p.setStatus(agent.ProviderStatus{State: "error"})
+		return fmt.Errorf("session/new: %w", err)
 	}
+	result, ok := sessResult.(map[string]interface{})
+	if !ok {
+		proc.Close()
+		return fmt.Errorf("session/new: invalid result %T", sessResult)
+	}
+	sessionID, ok := result["sessionId"].(string)
+	if !ok || sessionID == "" {
+		proc.Close()
+		return fmt.Errorf("session/new: missing sessionId")
+	}
+	p.setSessionID(sessionID)
+	p.setSessionMetadata(parseSessionMetadata(result))
 
 	p.setStatus(agent.ProviderStatus{State: "idle", Model: model})
 	slog.Info("ACP agent initialized", "id", p.cfg.ID, "agent", model, "session", p.currentSessionID())
@@ -208,16 +222,20 @@ func (p *Provider) PromptRequest(ctx context.Context, req agent.PromptRequest) e
 	p.draftMu.Unlock()
 
 	sessionID := p.currentSessionID()
-	params := map[string]interface{}{
-		"prompt": renderPromptBlocks(req),
+	if sessionID == "" {
+		return fmt.Errorf("ACP agent %s has no session", p.cfg.ID)
 	}
-	if sessionID != "" {
-		params["sessionId"] = sessionID
+	params := map[string]interface{}{
+		"sessionId": sessionID,
+		"prompt":    renderPromptBlocks(req),
 	}
 
-	_, err := p.sendRequestAsync("session/prompt", params)
+	_, err := p.sendRequestAsyncContext(ctx, "session/prompt", params)
 	if err != nil {
-		p.events <- agent.Event{Type: "error", Data: err.Error()}
+		select {
+		case p.events <- agent.Event{Type: "error", Data: err.Error()}:
+		default:
+		}
 		return err
 	}
 	return nil
@@ -238,8 +256,11 @@ func (p *Provider) Cancel() error {
 func (p *Provider) Shutdown(ctx context.Context) error {
 	p.setStatus(agent.ProviderStatus{State: "stopped"})
 	if p.proc != nil {
-		return p.proc.Close()
+		err := p.proc.Close()
+		p.doneOnce.Do(func() { close(p.done) })
+		return err
 	}
+	p.doneOnce.Do(func() { close(p.done) })
 	return nil
 }
 
@@ -248,6 +269,10 @@ func (p *Provider) Shutdown(ctx context.Context) error {
 // sendRequest sends a synchronous JSON-RPC request (reads response directly).
 // Used only during initialization before the receive loop starts.
 func (p *Provider) sendRequest(method string, params interface{}) (interface{}, error) {
+	return p.sendRequestContext(context.Background(), method, params)
+}
+
+func (p *Provider) sendRequestContext(ctx context.Context, method string, params interface{}) (interface{}, error) {
 	id := p.nextID.Add(1)
 	req := map[string]interface{}{
 		"jsonrpc": "2.0",
@@ -259,15 +284,39 @@ func (p *Provider) sendRequest(method string, params interface{}) (interface{}, 
 	if p.cfg.Debug {
 		slog.Debug("ACP wire →", "data", truncate(string(data), 500))
 	}
-	if _, err := p.writer.Write(append(data, '\n')); err != nil {
+	p.writeMu.Lock()
+	_, err := p.writer.Write(append(data, '\n'))
+	p.writeMu.Unlock()
+	if err != nil {
 		return nil, err
 	}
 
-	// Read response synchronously
-	if !p.scanner.Scan() {
+	// Read response synchronously with a bounded context. Initialization has no
+	// receive loop yet, so cancellation must not depend on that goroutine.
+	response := make(chan []byte, 1)
+	scanErr := make(chan error, 1)
+	var line []byte
+	go func() {
+		if p.scanner.Scan() {
+			response <- append([]byte(nil), p.scanner.Bytes()...)
+		} else {
+			scanErr <- p.scanner.Err()
+		}
+	}()
+	select {
+	case <-ctx.Done():
+		_ = p.proc.Close()
+		return nil, ctx.Err()
+	case err := <-scanErr:
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("connection closed")
+	case line = <-response:
+	}
+	if len(line) == 0 {
 		return nil, fmt.Errorf("connection closed")
 	}
-	line := p.scanner.Bytes()
 	if p.cfg.Debug {
 		slog.Debug("ACP wire ←", "data", truncate(string(line), 500))
 	}
@@ -285,6 +334,10 @@ func (p *Provider) sendRequest(method string, params interface{}) (interface{}, 
 // sendRequestAsync sends a JSON-RPC request via the write pipe and waits
 // for the matching response on the receive loop.
 func (p *Provider) sendRequestAsync(method string, params interface{}) (interface{}, error) {
+	return p.sendRequestAsyncContext(context.Background(), method, params)
+}
+
+func (p *Provider) sendRequestAsyncContext(ctx context.Context, method string, params interface{}) (interface{}, error) {
 	id := p.nextID.Add(1)
 	ch := make(chan json.RawMessage, 1)
 	p.pending.Store(id, ch)
@@ -300,12 +353,17 @@ func (p *Provider) sendRequestAsync(method string, params interface{}) (interfac
 	if p.cfg.Debug {
 		slog.Debug("ACP wire →", "data", truncate(string(data), 500))
 	}
-	if _, err := p.writer.Write(append(data, '\n')); err != nil {
+	p.writeMu.Lock()
+	_, err := p.writer.Write(append(data, '\n'))
+	p.writeMu.Unlock()
+	if err != nil {
 		return nil, err
 	}
 
-	// Wait for response
-	raw := <-ch
+	raw, err := p.waitForRequest(ctx, id, ch)
+	if err != nil {
+		return nil, err
+	}
 
 	var resp map[string]interface{}
 	if err := json.Unmarshal(raw, &resp); err != nil {
@@ -317,6 +375,19 @@ func (p *Provider) sendRequestAsync(method string, params interface{}) (interfac
 	return resp["result"], nil
 }
 
+func (p *Provider) waitForRequest(ctx context.Context, id int64, ch <-chan json.RawMessage) (json.RawMessage, error) {
+	select {
+	case raw := <-ch:
+		return raw, nil
+	case <-ctx.Done():
+		p.pending.Delete(id)
+		return nil, ctx.Err()
+	case <-p.done:
+		p.pending.Delete(id)
+		return nil, fmt.Errorf("ACP process exited")
+	}
+}
+
 func (p *Provider) sendNotification(method string, params interface{}) error {
 	notif := map[string]interface{}{
 		"jsonrpc": "2.0",
@@ -324,12 +395,18 @@ func (p *Provider) sendNotification(method string, params interface{}) error {
 		"params":  params,
 	}
 	data, _ := json.Marshal(notif)
+	p.writeMu.Lock()
+	defer p.writeMu.Unlock()
 	_, err := p.writer.Write(append(data, '\n'))
 	return err
 }
 
 // receiveLoop reads JSON-RPC messages from the agent and dispatches them.
 func (p *Provider) receiveLoop() {
+	defer func() {
+		p.doneOnce.Do(func() { close(p.done) })
+		p.setStatus(agent.ProviderStatus{State: "stopped"})
+	}()
 	for p.scanner.Scan() {
 		line := p.scanner.Bytes()
 		if len(line) == 0 {
@@ -364,7 +441,17 @@ func (p *Provider) receiveLoop() {
 				}
 			}
 			if _, hasMethod := msg["method"]; hasMethod {
-				p.handleClientRequest(idRaw, msg)
+				idCopy := append(json.RawMessage(nil), idRaw...)
+				msgCopy := make(map[string]json.RawMessage, len(msg))
+				for key, value := range msg {
+					msgCopy[key] = append(json.RawMessage(nil), value...)
+				}
+				select {
+				case p.requestLimit <- struct{}{}:
+					go func() { defer func() { <-p.requestLimit }(); p.handleClientRequest(idCopy, msgCopy) }()
+				default:
+					p.sendErrorResponse(idCopy, -32001, "client request limit reached")
+				}
 				continue
 			}
 		}

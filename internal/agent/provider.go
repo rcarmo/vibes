@@ -46,6 +46,10 @@ type ProviderStatus struct {
 	State      string  // "idle", "busy", "error", "stopped"
 	Model      string  // current model name
 	ContextPct float64 // context window usage (0.0–1.0)
+	ThreadID   int64   `json:"thread_id,omitempty"`
+	BackendID  string  `json:"backend_id,omitempty"`
+	Generation int     `json:"generation,omitempty"`
+	Busy       bool    `json:"busy,omitempty"`
 }
 
 // ProviderCapabilities describes optional backend features. The frontend uses

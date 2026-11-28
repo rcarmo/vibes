@@ -1,7 +1,10 @@
 package acp
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/rcarmo/vibes/internal/agent"
@@ -65,3 +68,47 @@ func (p *Provider) setStatusProviderState(state, model string, contextPct float6
 func agentStatus(state, model string, contextPct float64) agent.ProviderStatus {
 	return agent.ProviderStatus{State: state, Model: model, ContextPct: contextPct}
 }
+
+func TestPendingRequestCancelledWithoutProcessExitWait(t *testing.T) {
+	p := New(Config{})
+	ch := make(chan json.RawMessage, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := p.waitForRequest(ctx, 1, ch)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestClientRequestHandlerDoesNotHoldReceiveLoop(t *testing.T) {
+	p := New(Config{})
+	started := make(chan struct{})
+	done := make(chan struct{})
+	old := p.permissionHandler
+	p.permissionHandler = func(params PermissionRequest) (string, error) {
+		close(started)
+		<-done
+		if len(params.Options) > 0 {
+			return params.Options[0].ID, nil
+		}
+		return "", nil
+	}
+	defer func() { p.permissionHandler = old; close(done) }()
+	go p.handleClientRequest(json.RawMessage(`1`), map[string]json.RawMessage{"method": json.RawMessage(`"session/request_permission"`), "params": json.RawMessage(`{"options":[{"id":"ok","name":"OK","kind":"allow_once"}]}`)})
+	<-started
+}
+
+func TestClientRequestHandlerDoesNotBlockReaderDispatch(t *testing.T) {
+	p := New(Config{})
+	p.writer = &testBuffer{}
+	p.done = make(chan struct{})
+	finished := make(chan struct{})
+	started := make(chan struct{})
+	p.permissionHandler = func(PermissionRequest) (string, error) { close(started); <-finished; return "ok", nil }
+	go p.handleClientRequest(json.RawMessage(`1`), map[string]json.RawMessage{"method": json.RawMessage(`"session/request_permission"`), "params": json.RawMessage(`{"options":[{"id":"ok","name":"OK","kind":"allow_once"}]}`)})
+	<-started
+	go p.handleClientRequest(json.RawMessage(`2`), map[string]json.RawMessage{"method": json.RawMessage(`"missing"`)})
+	close(finished)
+}
+
+type testBuffer struct{ bytes.Buffer }

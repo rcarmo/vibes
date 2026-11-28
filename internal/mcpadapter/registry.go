@@ -112,6 +112,11 @@ func (r Registry) Discover(env Environment) []ToolDescriptor {
 }
 
 func toolEnabled(tool ToolDescriptor, env Environment) bool {
+	// Planned tools remain in All() as implementation inventory but are not
+	// advertised to an agent before their host protocol/sandbox is real.
+	if tool.Name == "codemode" {
+		return false
+	}
 	switch tool.Safety {
 	case SafetyAlwaysAvailable:
 		return env.ProviderIntrospection || tool.Name == "vibes.adapter_capabilities"
@@ -141,6 +146,12 @@ type Handler func(context.Context, map[string]interface{}) (interface{}, error)
 // MCP protocol wiring call through a stable registry while individual tools are
 // implemented incrementally.
 func (r Registry) HandlerFor(name string) (Handler, bool) {
+	if name == "vibes_probe" {
+		return func(context.Context, map[string]interface{}) (interface{}, error) { return nil, nil }, true
+	}
+	if name == "vibes.adapter_capabilities" {
+		return func(context.Context, map[string]interface{}) (interface{}, error) { return nil, nil }, true
+	}
 	for _, tool := range r.tools {
 		if tool.Name == name {
 			return func(context.Context, map[string]interface{}) (interface{}, error) {
@@ -153,6 +164,24 @@ func (r Registry) HandlerFor(name string) (Handler, bool) {
 
 func defaultTools() []ToolDescriptor {
 	return []ToolDescriptor{
+		{
+			Name:        "vibes_probe",
+			Title:       "Verify Vibes MCP session",
+			Description: "Return a fresh scoped nonce proving MCP tool execution through Vibes.",
+			Phase:       PhaseReadOnly,
+			Safety:      SafetyAlwaysAvailable,
+			ReadOnly:    true,
+			Budget:      ContextBudget{MaxBytes: 512},
+		},
+		{
+			Name:        "codemode",
+			Title:       "Run scoped JavaScript tool composition",
+			Description: "Run a bounded QuickJS WebAssembly script over explicitly granted Vibes tools.",
+			Phase:       PhaseReadOnly,
+			Safety:      SafetyAlwaysAvailable,
+			ReadOnly:    true,
+			TODO:        "Wire the Gi-derived wazero/QuickJS engine after MCP framing is proven.",
+		},
 		{
 			Name:        "vibes.adapter_capabilities",
 			Title:       "Describe Vibes MCP adapter capabilities",

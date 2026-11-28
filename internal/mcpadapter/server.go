@@ -2,22 +2,25 @@ package mcpadapter
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
+	"crypto/rand"
+	"encoding/hex"
 	"io"
+	"os"
 )
 
-const AdapterVersion = "v0.1.0-stub"
+const AdapterVersion = "v0.2.0-protocol"
 
 // Server is the future bundled stdio MCP adapter. For this scaffolding pass it
 // intentionally serves only capability/registry metadata and returns a clear
 // not-implemented error for actual protocol serving.
 type Server struct {
-	Registry Registry
-	Env      Environment
-	In       io.Reader
-	Out      io.Writer
-	Err      io.Writer
+	Registry     Registry
+	Env          Environment
+	In           io.Reader
+	Out          io.Writer
+	Err          io.Writer
+	Nonce        string
+	SessionLabel string
 }
 
 // NewServer constructs a Vibes MCP adapter server with conservative dynamic
@@ -25,12 +28,22 @@ type Server struct {
 // provider registry, workspace root, SSE UI bridge) through this struct rather
 // than importing app packages into internal/mcpadapter.
 func NewServer(in io.Reader, out io.Writer, errOut io.Writer) *Server {
+	nonce := make([]byte, 16)
+	if _, err := rand.Read(nonce); err != nil {
+		nonce = []byte("vibes-probe-unavailable")
+	}
+	label := os.Getenv("VIBES_MCP_SESSION_LABEL")
+	if label == "" {
+		label = "local"
+	}
 	return &Server{
-		Registry: NewRegistry(),
-		Env:      DefaultEnvironment(),
-		In:       in,
-		Out:      out,
-		Err:      errOut,
+		Registry:     NewRegistry(),
+		Env:          DefaultEnvironment(),
+		In:           in,
+		Out:          out,
+		Err:          errOut,
+		Nonce:        hex.EncodeToString(nonce),
+		SessionLabel: label,
 	}
 }
 
@@ -44,24 +57,12 @@ func (s *Server) Capabilities() map[string]interface{} {
 		"dynamic_discovery": true,
 		"context_strategy":  "metadata-first, bounded slices, stable ids/hashes before content",
 		"tools":             s.Registry.Discover(s.Env),
+		"callable_tools":    []string{"vibes.adapter_capabilities", "vibes_probe"},
 		"all_tools":         s.Registry.All(),
 	}
 }
 
-// ServeStdio is the future MCP stdio loop. It is intentionally a stub so the
-// binary can expose `vibes mcp --stdio` without pretending MCP protocol support
-// is complete. Next pass: wire JSON-RPC initialize, tools/list and tools/call
-// using Registry.Discover/HandlerFor.
+// ServeStdio serves the maintained local MCP protocol boundary.
 func (s *Server) ServeStdio(ctx context.Context) error {
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	default:
-	}
-	if s.Err != nil {
-		_, _ = fmt.Fprintln(s.Err, "vibes MCP adapter stdio protocol is scaffolded but not implemented yet")
-		encoded, _ := json.MarshalIndent(s.Capabilities(), "", "  ")
-		_, _ = fmt.Fprintln(s.Err, string(encoded))
-	}
-	return ErrToolNotImplemented
+	return s.HandleProtocol(ctx)
 }

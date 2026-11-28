@@ -58,7 +58,7 @@ func TestSendAgentMessageStoresRootBackendProvenance(t *testing.T) {
 
 	registry := newBackendTestRegistry()
 	router := chi.NewRouter()
-	router.Post("/agent/{id}/message", sendAgentMessage(registry, database, sse.NewBroker()))
+	router.Post("/agent/{id}/message", sendAgentMessage(registry, nil, database, sse.NewBroker()))
 
 	response := postAgentMessage(t, router, map[string]interface{}{
 		"content":    "hello pi",
@@ -109,7 +109,7 @@ func TestSendAgentMessageReplyBackendOverrideRecordsSwitchBeforeMessage(t *testi
 		t.Fatalf("seed thread backend: %v", err)
 	}
 	router := chi.NewRouter()
-	router.Post("/agent/{id}/message", sendAgentMessage(registry, database, sse.NewBroker()))
+	router.Post("/agent/{id}/message", sendAgentMessage(registry, nil, database, sse.NewBroker()))
 
 	response := postAgentMessage(t, router, map[string]interface{}{
 		"content":    "switch to codex",
@@ -160,5 +160,45 @@ func TestSendAgentMessageReplyBackendOverrideRecordsSwitchBeforeMessage(t *testi
 	}
 	if switchID >= postID {
 		t.Fatalf("switch interaction id %d should precede message id %d", switchID, postID)
+	}
+}
+
+func TestSendAgentMessageRejectsDuplicateIdWithDifferentFingerprint(t *testing.T) {
+	database, err := db.Open(t.TempDir() + "/test.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	registry := newBackendTestRegistry()
+	router := chi.NewRouter()
+	router.Post("/agent/{id}/message", sendAgentMessage(registry, nil, database, sse.NewBroker()))
+	payload := map[string]interface{}{"content": "first", "backend_id": "pi", "client_request_id": "same"}
+	body, _ := json.Marshal(payload)
+	req := httptest.NewRequest(http.MethodPost, "/agent/default/message", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+	if rr.Code != http.StatusAccepted {
+		t.Fatalf("first=%d %s", rr.Code, rr.Body.String())
+	}
+	payload["content"] = "changed"
+	body, _ = json.Marshal(payload)
+	req = httptest.NewRequest(http.MethodPost, "/agent/default/message", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rr = httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+	if rr.Code != http.StatusConflict {
+		t.Fatalf("conflict=%d %s", rr.Code, rr.Body.String())
+	}
+	rows, _ := database.GetTimeline(20, nil)
+	users := 0
+	for _, row := range rows {
+		var payload db.InteractionData
+		if err := json.Unmarshal(row.Data, &payload); err == nil && payload.Type == "user_message" {
+			users++
+		}
+	}
+	if users != 1 {
+		t.Fatalf("expected one admitted user message, got %d in %d interactions", users, len(rows))
 	}
 }

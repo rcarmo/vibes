@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -66,7 +65,7 @@ func runMCPCommand(args []string) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		fmt.Fprintln(os.Stdout, "Usage: vibes mcp --list-tools | --stdio")
 		fmt.Fprintln(os.Stdout, "")
-		fmt.Fprintln(os.Stdout, "The bundled Vibes MCP adapter surface is scaffolded; --stdio protocol serving is not implemented yet.")
+		fmt.Fprintln(os.Stdout, "The bundled Vibes MCP adapter serves JSON-RPC tools over --stdio.")
 		return nil
 	}
 	for _, arg := range args {
@@ -81,11 +80,7 @@ func runMCPCommand(args []string) error {
 		case "--stdio", "stdio":
 			ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 			defer cancel()
-			err := server.ServeStdio(ctx)
-			if errors.Is(err, mcpadapter.ErrToolNotImplemented) {
-				return err
-			}
-			return err
+			return server.ServeStdio(ctx)
 		}
 	}
 	return fmt.Errorf("unknown mcp arguments: %v", args)

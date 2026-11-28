@@ -1,6 +1,10 @@
 package mcpadapter
 
-import "testing"
+import (
+	"bytes"
+	"io"
+	"testing"
+)
 
 func TestRegistryDiscoverDefaultReadOnlyTools(t *testing.T) {
 	registry := NewRegistry()
@@ -79,5 +83,20 @@ func TestServerCapabilitiesAreSerializable(t *testing.T) {
 	caps := server.Capabilities()
 	if caps["name"] != "vibes" || caps["version"] == "" || caps["tools"] == nil || caps["all_tools"] == nil {
 		t.Fatalf("capabilities = %#v", caps)
+	}
+}
+
+func TestProtocolDiscoveryOnlyAdvertisesImplementedTools(t *testing.T) {
+	server := NewServer(bytes.NewBuffer(nil), io.Discard, io.Discard)
+	tools := server.tools()
+	if len(tools) != 2 {
+		t.Fatalf("callable tools=%d %#v", len(tools), tools)
+	}
+	got := map[string]bool{}
+	for _, tool := range tools {
+		got[tool.Name] = true
+	}
+	if !got["vibes_probe"] || !got["vibes.adapter_capabilities"] || got["codemode"] {
+		t.Fatalf("tools=%v", got)
 	}
 }
