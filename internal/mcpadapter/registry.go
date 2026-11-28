@@ -8,6 +8,7 @@ package mcpadapter
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 )
 
@@ -112,11 +113,6 @@ func (r Registry) Discover(env Environment) []ToolDescriptor {
 }
 
 func toolEnabled(tool ToolDescriptor, env Environment) bool {
-	// Planned tools remain in All() as implementation inventory but are not
-	// advertised to an agent before their host protocol/sandbox is real.
-	if tool.Name == "codemode" {
-		return false
-	}
 	switch tool.Safety {
 	case SafetyAlwaysAvailable:
 		return env.ProviderIntrospection || tool.Name == "vibes.adapter_capabilities"
@@ -146,6 +142,9 @@ type Handler func(context.Context, map[string]interface{}) (interface{}, error)
 // MCP protocol wiring call through a stable registry while individual tools are
 // implemented incrementally.
 func (r Registry) HandlerFor(name string) (Handler, bool) {
+	if name == "codemode" {
+		return func(context.Context, map[string]interface{}) (interface{}, error) { return nil, nil }, true
+	}
 	if name == "vibes_probe" {
 		return func(context.Context, map[string]interface{}) (interface{}, error) { return nil, nil }, true
 	}
@@ -180,7 +179,6 @@ func defaultTools() []ToolDescriptor {
 			Phase:       PhaseReadOnly,
 			Safety:      SafetyAlwaysAvailable,
 			ReadOnly:    true,
-			TODO:        "Wire the Gi-derived wazero/QuickJS engine after MCP framing is proven.",
 		},
 		{
 			Name:        "vibes.adapter_capabilities",
@@ -189,7 +187,6 @@ func defaultTools() []ToolDescriptor {
 			Phase:       PhaseReadOnly,
 			Safety:      SafetyAlwaysAvailable,
 			ReadOnly:    true,
-			TODO:        "Implement as the first MCP protocol handler; should never require app DB access.",
 		},
 		{
 			Name:        "vibes.list_providers",
@@ -340,4 +337,37 @@ func defaultTools() []ToolDescriptor {
 			TODO:        "Requires explicit target session registry and queue/steer semantics.",
 		},
 	}
+}
+
+func (s *Server) callableToolNames() []string {
+	return []string{"codemode", "vibes.adapter_capabilities", "vibes_probe"}
+}
+
+func (s *Server) descriptor(name string) (ToolDescriptor, bool) {
+	for _, descriptor := range s.Registry.Discover(s.Env) {
+		if descriptor.Name == name {
+			return descriptor, true
+		}
+	}
+	return ToolDescriptor{}, false
+}
+
+func (s *Server) validateToolArguments(name string, args map[string]any) error {
+	descriptor, ok := s.descriptor(name)
+	if !ok {
+		return fmt.Errorf("tool not found: %s", name)
+	}
+	if name == "codemode" {
+		if len(args) != 1 {
+			return fmt.Errorf("%s accepts only code", descriptor.Name)
+		}
+		if _, ok := args["code"].(string); !ok {
+			return fmt.Errorf("%s requires a string code argument", descriptor.Name)
+		}
+		return nil
+	}
+	if len(args) != 0 {
+		return fmt.Errorf("%s accepts no arguments", descriptor.Name)
+	}
+	return nil
 }

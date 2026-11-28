@@ -8,11 +8,10 @@ import (
 	"os"
 )
 
-const AdapterVersion = "v0.2.0-protocol"
+const AdapterVersion = "v0.3.0-codemode"
 
-// Server is the future bundled stdio MCP adapter. For this scaffolding pass it
-// intentionally serves only capability/registry metadata and returns a clear
-// not-implemented error for actual protocol serving.
+// Server implements Vibes' bundled stdio MCP adapter. The registry records
+// future capability inventory separately from the small set of live handlers.
 type Server struct {
 	Registry     Registry
 	Env          Environment
@@ -57,7 +56,7 @@ func (s *Server) Capabilities() map[string]interface{} {
 		"dynamic_discovery": true,
 		"context_strategy":  "metadata-first, bounded slices, stable ids/hashes before content",
 		"tools":             s.Registry.Discover(s.Env),
-		"callable_tools":    []string{"vibes.adapter_capabilities", "vibes_probe"},
+		"callable_tools":    s.callableToolNames(),
 		"all_tools":         s.Registry.All(),
 	}
 }

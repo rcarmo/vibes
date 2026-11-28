@@ -9,6 +9,8 @@ import (
 	"io"
 )
 
+var errInvalidToolArguments = errors.New("invalid tool arguments")
+
 const protocolVersion = "2025-06-18"
 
 type request struct {
@@ -98,8 +100,12 @@ func (s *Server) dispatch(ctx context.Context, req request) (*response, error) {
 			Name      string         `json:"name"`
 			Arguments map[string]any `json:"arguments"`
 		}
-		if err := json.Unmarshal(req.Params, &params); err != nil || params.Name == "" {
-			out.Error = &rpcError{Code: -32602, Message: "name and arguments are required"}
+		if err := json.Unmarshal(req.Params, &params); err != nil || params.Name == "" || params.Arguments == nil {
+			out.Error = &rpcError{Code: -32602, Message: "name and arguments object are required"}
+			break
+		}
+		if err := s.validateToolArguments(params.Name, params.Arguments); err != nil {
+			out.Error = &rpcError{Code: -32602, Message: err.Error()}
 			break
 		}
 		result, err := s.call(ctx, params.Name, params.Arguments)
@@ -117,11 +123,16 @@ func (s *Server) dispatch(ctx context.Context, req request) (*response, error) {
 func (s *Server) tools() []Tool {
 	tools := []Tool{}
 	for _, d := range s.Registry.Discover(s.Env) {
-		if !d.Enabled || (d.Name != "vibes_probe" && d.Name != "vibes.adapter_capabilities") {
+		if !d.Enabled || d.Name != "vibes_probe" && d.Name != "vibes.adapter_capabilities" && d.Name != "codemode" {
 			continue
 		}
+		schema := map[string]any{"type": "object", "additionalProperties": false}
+		if d.Name == "codemode" {
+			schema["properties"] = map[string]any{"code": map[string]any{"type": "string", "description": "JavaScript async function body executed in the Vibes QuickJS sandbox"}}
+			schema["required"] = []string{"code"}
+		}
 		tools = append(tools, Tool{Name: d.Name, Description: d.Description,
-			InputSchema: map[string]any{"type": "object", "additionalProperties": false},
+			InputSchema: schema,
 			Annotations: map[string]any{"readOnlyHint": d.ReadOnly, "destructiveHint": !d.ReadOnly}})
 	}
 	return tools
@@ -131,8 +142,13 @@ func (s *Server) call(ctx context.Context, name string, args map[string]any) (Ca
 	if name == "vibes.adapter_capabilities" {
 		return CallResult{Content: []map[string]any{{"type": "text", "text": fmt.Sprint(s.Capabilities())}}, StructuredContent: s.Capabilities()}, nil
 	}
+	if name == "codemode" {
+		return s.codeMode(ctx, args)
+	}
 	if name == "vibes_probe" {
-		if s.Nonce == "" { return CallResult{}, fmt.Errorf("probe nonce is unavailable") }
+		if s.Nonce == "" {
+			return CallResult{}, fmt.Errorf("probe nonce is unavailable")
+		}
 		return CallResult{StructuredContent: map[string]any{"nonce": s.Nonce, "session": s.SessionLabel}, Content: []map[string]any{{"type": "text", "text": "vibes probe ready"}}}, nil
 	}
 	handler, ok := s.Registry.HandlerFor(name)
