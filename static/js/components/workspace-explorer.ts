@@ -289,7 +289,6 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
     moveEntryToTargetRef.current = moveEntryToTarget;
 
     const loadTree = async () => {
-        if (!activeRef.current) return;
         try {
             const data = await getWorkspaceTree('', 2, showHiddenRef.current);
             const sig = treeSignature(data.root, expandedRef.current, showHiddenRef.current);
@@ -448,10 +447,7 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
             cancelRename();
         }
 
-        if (isSelected && !isCaretClick && !isActionClick && path !== '.') {
-            beginRename(path);
-            return;
-        }
+
 
         if (type === 'dir') {
             setSelectedPath(path);
@@ -470,8 +466,8 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
         }
         setSelectedPath(path);
         const node = nodeMapRef.current.get(path);
-        onFileSelect?.(node?.path || path, node || null);
         loadPreviewRef.current?.(path);
+        onFileSelect?.(node?.path || path, node || null);
     }).current;
 
     const handleRefresh = useRef(() => {
@@ -748,7 +744,10 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
             await deleteWorkspaceFile(selectedPath);
             const parent = selectedPath.includes('/') ? (selectedPath.split('/').slice(0, -1).join('/') || '.') : '.';
             clearSelection();
-            loadSubtreeRef.current?.(parent);
+            lastSigRef.current = '';
+            const data = await getWorkspaceTree('', 2, showHiddenRef.current);
+            setTree(data.root || null);
+            setInitialLoad(false);
             setError(null);
         } catch (err) {
             setPreview((prev: any) => ({ ...(prev || {}), error: err?.message || 'Failed to delete file' }));
@@ -788,7 +787,10 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                 setSelectedPath(lastResult.path);
                 loadPreviewRef.current?.(lastResult.path);
             }
-            loadSubtreeRef.current?.(target);
+            lastSigRef.current = '';
+            const data = await getWorkspaceTree('', 2, showHiddenRef.current);
+            setTree((prev: any) => data.root || prev);
+            setInitialLoad(false);
         } catch (err) {
             setError(err?.message || 'Failed to upload file');
         } finally {
@@ -873,7 +875,10 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                 setSelectedPath(lastResult.path);
                 loadPreviewRef.current?.(lastResult.path);
             }
-            loadSubtreeRef.current?.(target);
+            lastSigRef.current = '';
+            const data = await getWorkspaceTree('', 2, showHiddenRef.current);
+            setTree((prev: any) => data.root || prev);
+            setInitialLoad(false);
         } catch (err) {
             setError(err?.message || 'Failed to upload file');
         } finally {
@@ -932,6 +937,9 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
     return html`
         <aside
             class=${`workspace-sidebar${dragActive ? ' workspace-drop-active' : ''}`}
+            id="workspace-pane"
+            role="complementary"
+            aria-label="Workspace"
             ref=${sidebarRef}
             onDragEnter=${handleDragEnter}
             onDragOver=${handleDragOver}
@@ -948,7 +956,7 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                             <line x1="5" y1="12" x2="19" y2="12" />
                         </svg>
                     </button>
-                    <button class="workspace-refresh" onClick=${handleRefresh} title="Refresh">
+                    <button class="workspace-refresh" onClick=${handleRefresh} title="Refresh tree" aria-label="Refresh tree">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <circle cx="12" cy="12" r="8.5" stroke-dasharray="42 12" stroke-dashoffset="6" transform="rotate(75 12 12)" />
                             <polyline points="21 3 21 9 15 9" />
@@ -1029,7 +1037,7 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                                     ${isDir && html`
                                         <button class="workspace-folder-upload" data-upload-target=${node.path}
                                             onClick=${handleFolderUploadClick} title="Upload files to this folder"
-                                            disabled=${uploading} aria-hidden="true">
+                                            disabled=${uploading} aria-label="Upload files to this folder">
                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                                                 stroke-linecap="round" stroke-linejoin="round">
                                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -1049,6 +1057,7 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                 <div class="workspace-preview">
                     <div class="workspace-preview-header">
                         <span class="workspace-preview-title">${selectedPath}</span>
+                        <span class="workspace-preview-path">path: ${selectedPath}</span>
                         <div class="workspace-preview-actions">
                             <button class="workspace-create" onClick=${handleCreateFileClick} title="New file" disabled=${uploading}>
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -1058,7 +1067,7 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                                 </svg>
                             </button>
                             ${onOpenEditor && preview?.kind === 'text' && html`
-                                <button class="workspace-edit" onClick=${() => onOpenEditor(selectedPath)} title="Edit file">
+                                <button class="workspace-edit" onClick=${() => onOpenEditor(selectedPath)} title="Edit file" aria-label="Open in editor">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
                                         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
@@ -1066,7 +1075,7 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                                 </button>
                             `}
                             ${!selectedIsDir && html`
-                                <button class="workspace-download workspace-delete" onClick=${handleDeleteFile} title="Delete file">
+                                <button class="workspace-download workspace-delete" onClick=${handleDeleteFile} title="Delete file" aria-label="Delete file">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                         <polyline points="3 6 5 6 21 6" />
@@ -1136,7 +1145,7 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                 </div>
             `}
             <input type="file" multiple ref=${folderUploadRef} onChange=${handleFolderUploadChange}
-                style="display:none" />
+                aria-label="Upload files to workspace" style="display:none" />
         </aside>
     `;
 }

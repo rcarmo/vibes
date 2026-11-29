@@ -87,7 +87,9 @@ export function mergeTree(prev: WorkspaceTreeNode | null | undefined, next: Work
     const prevKids = Array.isArray(prev.children) ? prev.children : null;
     const nextKids = Array.isArray(next.children) ? next.children : null;
 
-    // Server hit depth limit and returned no children – keep what we had.
+    // Keep an older loaded child set only when the server omitted children;
+    // an explicit empty array is authoritative.
+    if (!nextKids && next.children !== undefined) return prev;
     if (!nextKids) return prev;
 
     const prevMap = prevKids ? new Map(prevKids.map((child) => [child?.path, child])) : new Map<string | undefined, WorkspaceTreeNode>();

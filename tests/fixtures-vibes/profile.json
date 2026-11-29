@@ -46,5 +46,8 @@
     "@cap-session-picker",
     "@cap-session-manage"
   ],
-  "skips": "skips.json"
+  "skips": "skips.json",
+  "tools": {
+    "openFile": "open_file"
+  }
 }

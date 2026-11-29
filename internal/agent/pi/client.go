@@ -8,11 +8,14 @@ package pi
 import (
 	"bufio"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +23,9 @@ import (
 
 	"github.com/rcarmo/vibes/internal/agent"
 )
+
+//go:embed open_file_extension.ts
+var openFileExtension []byte
 
 // Config configures a Pi RPC provider.
 type Config struct {
@@ -30,11 +36,12 @@ type Config struct {
 
 // Provider implements agent.Provider for Pi's native RPC protocol.
 type Provider struct {
-	cfg    Config
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	stdout io.Reader
-	events chan agent.Event
+	cfg          Config
+	cmd          *exec.Cmd
+	extensionDir string
+	stdin        io.WriteCloser
+	stdout       io.Reader
+	events       chan agent.Event
 
 	mu     sync.RWMutex
 	status agent.ProviderStatus
@@ -102,7 +109,11 @@ func (p *Provider) completeTurn(err error) {
 
 // Initialize spawns the Pi subprocess and waits for readiness.
 func (p *Provider) Initialize(ctx context.Context) error {
-	args := append([]string{"--mode", "rpc", "--no-session"}, p.cfg.Args...)
+	extensionPath, err := materializeOpenFileExtension()
+	if err != nil {
+		return err
+	}
+	args := append([]string{"--mode", "rpc", "--no-session", "-e", extensionPath}, p.cfg.Args...)
 
 	slog.Info("spawning Pi RPC agent",
 		"command", p.cfg.Command,
@@ -110,6 +121,7 @@ func (p *Provider) Initialize(ctx context.Context) error {
 	)
 
 	cmd := exec.CommandContext(ctx, p.cfg.Command, args...)
+	cmd.Env = append(os.Environ(), "VIBES_PI_TOOLS_URL="+os.Getenv("VIBES_PI_TOOLS_URL"))
 	if p.cfg.WorkDir != "" {
 		cmd.Dir = p.cfg.WorkDir
 	}
@@ -132,6 +144,7 @@ func (p *Provider) Initialize(ctx context.Context) error {
 	}
 
 	p.cmd = cmd
+	p.extensionDir = filepath.Dir(extensionPath)
 	p.stdin = stdin
 	p.stdout = stdout
 
@@ -149,6 +162,23 @@ func (p *Provider) Initialize(ctx context.Context) error {
 }
 
 // Prompt sends a user message via Pi RPC.
+func materializeOpenFileExtension() (string, error) {
+	base := os.Getenv("PROJECT_TMP_ROOT")
+	if base == "" {
+		base = os.TempDir()
+	}
+	dir, err := os.MkdirTemp(base, "vibes-pi-extension-")
+	if err != nil {
+		return "", fmt.Errorf("pi extension dir: %w", err)
+	}
+	path := filepath.Join(dir, "open-file.ts")
+	if err := os.WriteFile(path, openFileExtension, 0600); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", fmt.Errorf("pi extension: %w", err)
+	}
+	return path, nil
+}
+
 func (p *Provider) Prompt(ctx context.Context, message string, threadID int64) error {
 	if p.stdin == nil {
 		return fmt.Errorf("Pi RPC agent is not initialized")
@@ -203,6 +233,10 @@ func (p *Provider) Shutdown(ctx context.Context) error {
 	if p.cmd != nil && p.cmd.Process != nil {
 		p.cmd.Process.Kill()
 		p.cmd.Wait()
+	}
+	if p.extensionDir != "" {
+		_ = os.RemoveAll(p.extensionDir)
+		p.extensionDir = ""
 	}
 	return nil
 }

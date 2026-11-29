@@ -177,6 +177,7 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 			return
 		}
 		sessionID := normalizeSessionID(req.SessionID)
+		SetOpenFileSession(sessionID)
 		session, err := database.GetSession(sessionID)
 		if err != nil {
 			sessionError(w, err)
@@ -489,6 +490,9 @@ func restoreSessionModel(_ context.Context, database *db.DB, provider agent.Prov
 		return nil
 	}
 	parts := strings.SplitN(model, "/", 2)
+	if len(parts) != 2 && model == "pi" {
+		return nil
+	}
 	if len(parts) != 2 {
 		return fmt.Errorf("invalid saved session model")
 	}

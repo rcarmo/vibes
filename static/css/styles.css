@@ -340,7 +340,7 @@ body {
 }
 
 .workspace-sidebar {
-    display: none;
+    display: flex;
     flex-direction: column;
     width: var(--sidebar-width, 280px);
     min-width: var(--sidebar-width, 280px);
@@ -611,7 +611,7 @@ body {
 }
 
 .workspace-toggle-tab {
-    display: none;
+    display: flex;
     position: fixed;
     top: 50%;
     transform: translateY(-50%);
@@ -628,6 +628,26 @@ body {
     align-items: center;
     justify-content: center;
     transition: background-color var(--ui-transition-fast), color var(--ui-transition-fast), border-color var(--ui-transition-fast);
+}
+
+@media (max-width: 1023px), (orientation: portrait) {
+    .workspace-sidebar {
+        display: none;
+        position: absolute;
+        inset: 0 auto 0 0;
+        z-index: 35;
+        width: min(90vw, 320px);
+        min-width: 0;
+        box-shadow: var(--shadow-md);
+    }
+    .app-shell:not(.workspace-collapsed) .workspace-sidebar {
+        display: flex;
+    }
+    .workspace-toggle-tab {
+        left: 0;
+        border-radius: 0 var(--radius-md) var(--radius-md) 0;
+        border-left: 0;
+    }
 }
 
 .workspace-toggle-tab:hover {
@@ -3657,3 +3677,12 @@ body {
 .session-picker-entry button, .session-picker-toolbar button, .session-picker-footer button { border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-secondary); color: var(--text-primary); padding: 6px 9px; }
 .session-picker-error { margin: 0; padding: 10px 12px; color: var(--danger-color); }
 .session-picker-footer { justify-content: flex-end; border-top: 1px solid var(--border-color); border-bottom: 0; }
+
+[role="menu"][aria-label="Workspace menu"] { position: fixed; left: 12px; top: calc(50% + 28px); z-index: 45; padding: 6px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-primary); box-shadow: var(--shadow-md); }
+[role="menu"][aria-label="Workspace menu"] button { border: 0; background: transparent; color: var(--text-primary); padding: 8px 12px; }
+
+.app-shell.editor-zen > .workspace-sidebar,
+.app-shell.editor-zen > .workspace-toggle-tab,
+.app-shell.editor-zen > .workspace-splitter,
+.app-shell.editor-zen > .container { display: none !important; }
+.app-shell.editor-zen .editor-stack { flex: 1 1 100%; width: 100%; }

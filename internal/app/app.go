@@ -107,6 +107,7 @@ func New(cfg *config.Config) (*App, error) {
 		slog.Warn("invalid ACP MCP server configuration", "error", err)
 	}
 	mcpServers = appendVibesMCPServer(mcpServers, cfg)
+	os.Setenv("VIBES_PI_TOOLS_URL", fmt.Sprintf("http://127.0.0.1:%d", cfg.Port))
 	registerPiBackend(agentRegistry, cfg, workspaceDir())
 	registerACPBackend(agentRegistry, threadAgents, "copilot", "GitHub Copilot", cfg.CopilotAgent, cfg.CopilotEnabled, workspaceDir(), agentEnv, cfg.ACPDebug, mcpServers, cfg.ACPFSReadTextEnabled, cfg.ACPFSReadTextMaxBytes, cfg.ACPFSWriteTextEnabled, cfg.ACPFSWriteRoot, cfg.ACPFSWriteTextMaxBytes, cfg.ACPFSWriteAllowOverwrite)
 	registerACPBackend(agentRegistry, threadAgents, "codex", "Codex", cfg.CodexAgent, cfg.CodexEnabled, workspaceDir(), agentEnv, cfg.ACPDebug, mcpServers, cfg.ACPFSReadTextEnabled, cfg.ACPFSReadTextMaxBytes, cfg.ACPFSWriteTextEnabled, cfg.ACPFSWriteRoot, cfg.ACPFSWriteTextMaxBytes, cfg.ACPFSWriteAllowOverwrite)
@@ -158,6 +159,7 @@ func New(cfg *config.Config) (*App, error) {
 	r.Route("/workspace", routes.Workspace(workspaceDir(), database))
 	r.Route("/agent", routes.Agents(agentRegistry, threadAgents, database, broker))
 	r.Route("/api/sessions", routes.Sessions(database, broker, agentRegistry))
+	r.Post("/agent/open-file", routes.OpenFileHandler(broker))
 
 	// Custom action endpoints (fixes #3)
 	actions, err := routes.LoadActions(cfg.ConfigPath)

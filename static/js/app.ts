@@ -670,6 +670,8 @@ function App() {
     const [notificationsEnabled, setNotificationsEnabled] = useState(false);
     const [notificationPermission, setNotificationPermission] = useState('default');
     const [removingPostIds, setRemovingPostIds] = useState(() => new Set());
+    const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
+    const [zenMode, setZenMode] = useState(false);
     const [workspaceOpen, setWorkspaceOpen] = useState(() => {
         if (typeof window === 'undefined') return true;
         if (new URLSearchParams(window.location.search).has('popout')) return false;
@@ -775,7 +777,7 @@ function App() {
     }, [workspaceOpen]);
 
     const toggleWorkspace = useCallback(() => {
-        setWorkspaceOpen((prev) => !prev);
+        setWorkspaceMenuOpen((prev) => !prev);
     }, []);
 
     const openEditor = useCallback(async (path) => {
@@ -822,14 +824,12 @@ function App() {
                         : tab
                 )));
             } else {
-                setEditorTabs((prev) => prev.map((tab) => (
-                    tab.id === path ? { ...tab, content: '', savedContent: '', loading: false, error: 'File is not a text file' } : tab
-                )));
+                setEditorTabs((prev) => prev.filter((tab) => tab.id !== path));
+                setActiveEditorTabId((current) => current === path ? null : current);
             }
         } catch (err) {
-            setEditorTabs((prev) => prev.map((tab) => (
-                tab.id === path ? { ...tab, content: '', savedContent: '', loading: false, error: err?.message || 'Failed to load file' } : tab
-            )));
+            setEditorTabs((prev) => prev.filter((tab) => tab.id !== path));
+            setActiveEditorTabId((current) => current === path ? null : current);
         }
     }, [editorTabs]);
 
@@ -1874,6 +1874,18 @@ function App() {
             return;
         }
 
+        if (eventType === 'extension_ui_request') {
+            const options = data?.options || {};
+            if (options.action === 'open_workspace_file' && data?.session_id === sessionId) {
+                openEditor(options.path);
+                fetch('/agent/respond', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ request_id: data.request_id, outcome: 'ok' }),
+                }).catch(() => {});
+            }
+            return;
+        }
+
         // Handle agent requests (permission, choices)
         if (eventType === 'agent_request') {
             console.log('Agent request:', data);
@@ -2245,22 +2257,32 @@ function App() {
     }).current;
 
     const editorOpen = editorTabs.length > 0;
+    const toggleZen = useCallback(() => setZenMode((value) => !value), []);
     const activeEditorTab = editorTabs.find((tab) => tab.id === activeEditorTabId) || editorTabs[editorTabs.length - 1] || null;
     const previewOpen = activeEditorTab ? previewTabs.has(activeEditorTab.id) : false;
     
     return html`
-        <div class=${`app-shell${workspaceOpen ? '' : ' workspace-collapsed'}${editorOpen ? ' editor-open' : ''}${popoutMode ? ' popout-mode' : ''}`} ref=${appShellRef}>
+        <div class=${`app-shell${workspaceOpen ? '' : ' workspace-collapsed'}${editorOpen ? ' editor-open' : ''}${zenMode ? ' editor-zen' : ''}${popoutMode ? ' popout-mode' : ''}`} ref=${appShellRef}>
             ${!popoutMode && html`<${WorkspaceExplorer} onFileSelect=${addFileRef} visible=${workspaceOpen} active=${workspaceOpen || editorOpen} onOpenEditor=${openEditor} renderMarkdown=${renderMarkdown} />`}
             ${!popoutMode && html`<button
                 class=${`workspace-toggle-tab${workspaceOpen ? ' open' : ' closed'}`}
                 onClick=${toggleWorkspace}
+                aria-haspopup="menu"
+                aria-controls="workspace-pane"
+                aria-expanded=${workspaceOpen}
                 title=${workspaceOpen ? 'Hide workspace' : 'Show workspace'}
-                aria-label=${workspaceOpen ? 'Hide workspace' : 'Show workspace'}
+                aria-label="Workspace menu"
+                onKeyDown=${(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleWorkspace(); } }}
             >
                 <svg class="workspace-toggle-tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="6 3 11 8 6 13" />
                 </svg>
             </button>`}
+            ${workspaceMenuOpen && !popoutMode && html`<div role="menu" aria-label="Workspace menu">
+                <button role="menuitem" onClick=${() => { setWorkspaceOpen(!workspaceOpen); setWorkspaceMenuOpen(false); }}>
+                    ${workspaceOpen ? 'Hide workspace' : 'Show workspace'}
+                </button>
+            </div>`}
             ${!popoutMode && html`<div class="workspace-splitter" onMouseDown=${handleSplitterMouseDown} onTouchStart=${handleSplitterTouchStart}></div>`}
             ${editorOpen && html`
                 <div class="editor-stack">
@@ -2275,9 +2297,11 @@ function App() {
                         onTogglePreview=${handleTabTogglePreview}
                         previewTabs=${previewTabs}
                         onPopOutTab=${!popoutMode ? handlePopOutTab : undefined}
+                        onToggleZen=${toggleZen}
+                        zenMode=${zenMode}
                     />
                     <${WorkspaceEditor}
-                        key=${activeEditorTab?.id || 'editor'}
+                        key=${`${activeEditorTab?.id || 'editor'}:${activeEditorTab?.mtime || ''}`}
                         path=${activeEditorTab?.path}
                         content=${activeEditorTab?.content}
                         savedContent=${activeEditorTab?.savedContent}

@@ -496,6 +496,7 @@ export class SSEClient {
             'agent_status',
             'agent_session_update',
             'agent_request',
+            'extension_ui_request',
             'agent_request_timeout',
             'agent_draft',
             'agent_thought',

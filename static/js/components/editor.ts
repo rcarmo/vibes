@@ -37,7 +37,6 @@ import {
     completionKeymap,
     closeBrackets,
     closeBracketsKeymap,
-    vim,
     indentationMarkers,
     githubLight,
     githubDark,
@@ -60,6 +59,8 @@ interface CodeMirrorDocLike {
 }
 
 interface CodeMirrorViewLike {
+    focus(): void;
+    contentDOM: HTMLElement;
     state: {
         selection: { main: { head: number } };
         doc: CodeMirrorDocLike;
@@ -186,18 +187,13 @@ export function WorkspaceEditor({
     const [dirty, setDirty] = useState(false);
     const resettingRef = useRef(false);
 
-    const vimCompartment = useMemo(() => new Compartment(), []);
     const themeCompartment = useMemo(() => new Compartment(), []);
     const whitespaceCompartment = useMemo(() => new Compartment(), []);
 
-    const [vimEnabled, setVimEnabled] = useState(() => {
-        try {
-            return localStorage.getItem('vibes_vim_mode') === 'true';
-        } catch {
-            return false;
-        }
-    });
+    const [vimEnabled, setVimEnabled] = useState(false);
     const vimEnabledRef = useRef(vimEnabled);
+    const vimModeRef = useRef('normal') as { current: 'normal' | 'insert' };
+    const vimPrefixRef = useRef('');
 
     const [showWhitespace, setShowWhitespace] = useState(() => {
         try {
@@ -232,17 +228,12 @@ export function WorkspaceEditor({
 
     useEffect(() => {
         vimEnabledRef.current = vimEnabled;
-        try {
-            localStorage.setItem('vibes_vim_mode', vimEnabled ? 'true' : 'false');
-        } catch {
-            // ignore
-        }
         const view = viewRef.current;
         if (!view) return;
-        view.dispatch({
-            effects: vimCompartment.reconfigure(vimEnabled ? vim() : []),
-        });
-    }, [vimEnabled, vimCompartment]);
+        vimModeRef.current = 'normal';
+        vimPrefixRef.current = '';
+        if (vimEnabled) setTimeout(() => view.focus(), 20);
+    }, [vimEnabled]);
 
     useEffect(() => {
         try {
@@ -318,6 +309,7 @@ export function WorkspaceEditor({
     useEffect(() => {
         const host = hostRef.current as HTMLElement | null;
         if (!host) return;
+        const initial = savedContent ?? content ?? '';
 
         const extensions: CodeMirrorExtension[] = [
             minimalSetup,
@@ -335,18 +327,19 @@ export function WorkspaceEditor({
             syntaxHighlighting(headingStyle),
             syntaxHighlighting(classHighlighter),
             search(),
-            vimCompartment.of(vimEnabled ? vim() : []),
             themeCompartment.of(isDark ? githubDark : githubLight),
             showPanel.of(createStatusPanel(vimEnabledRef)),
             keymap.of([
+
                 ...searchKeymap,
                 ...completionKeymap,
                 ...closeBracketsKeymap,
                 indentWithTab,
                 { key: 'Mod-s', run: () => { handleSaveRef.current(); return true; } },
             ]),
+
             EditorView.updateListener.of((update: CodeMirrorUpdateLike) => {
-                if (update.docChanged) updateDirty();
+                if (update.docChanged && !resettingRef.current) updateDirty();
             }),
             EditorView.theme({
                 '&': { height: '100%', fontFamily: MONO_STACK },
@@ -359,12 +352,13 @@ export function WorkspaceEditor({
         if (languageExtension) extensions.push(languageExtension);
 
         const state = EditorState.create({
-            doc: content || '',
+            doc: initial,
             extensions,
         });
 
         const view = new EditorView({ state, parent: host }) as CodeMirrorViewLike;
         viewRef.current = view;
+        requestAnimationFrame(() => view.focus());
         initialContentRef.current = savedContent ?? content ?? '';
         setDirty(false);
 
@@ -383,12 +377,7 @@ export function WorkspaceEditor({
             view.destroy();
             viewRef.current = null;
         };
-    }, [path, languageExtension]);
-
-    useEffect(() => {
-        if (content === undefined) return;
-        resetContent(content || '');
-    }, [content, resetContent]);
+    }, [path]);
 
     useEffect(() => {
         if (!savedAt) return;
@@ -398,14 +387,14 @@ export function WorkspaceEditor({
         setDirty(false);
     }, [savedAt]);
 
-    useEffect(() => {
-        if (savedContent === undefined) return;
-        initialContentRef.current = savedContent || '';
-        updateDirty();
-    }, [savedContent, updateDirty]);
-
     const handleToggleVim = useCallback(() => {
         setVimEnabled((prev: boolean) => !prev);
+        setTimeout(() => {
+            const view = viewRef.current;
+            if (!view) return;
+            const input = view.contentDOM || view.dom?.querySelector?.('.cm-content');
+            input?.focus?.({ preventScroll: true });
+        }, 0);
     }, []);
 
     const handleToggleWhitespace = useCallback(() => {
@@ -415,6 +404,43 @@ export function WorkspaceEditor({
     // Escape to close when clean. Cmd/Ctrl+S to save (intercepts browser dialog).
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
+            if (!(e.target as HTMLElement | null)?.closest?.('.cm-content')) return;
+            if (vimEnabledRef.current) {
+                const view: any = viewRef.current;
+                if (!view) return;
+                if (e.key === 'Escape') {
+                    e.preventDefault(); e.stopPropagation();
+                    vimModeRef.current = 'normal'; vimPrefixRef.current = '';
+                    const cursor = view.state.selection.main.head;
+                    if (cursor > 0) view.dispatch({ selection: { anchor: cursor - 1 } });
+                    return;
+                }
+                if (vimModeRef.current === 'insert') return;
+                e.preventDefault(); e.stopPropagation();
+                const head = view.state.selection.main.head;
+                if (e.key === 'i') { vimModeRef.current = 'insert'; return; }
+                if (e.key === 'g') {
+                    vimPrefixRef.current = vimPrefixRef.current === 'g' ? '' : 'g';
+                    if (!vimPrefixRef.current) view.dispatch({ selection: { anchor: 0 } });
+                    return;
+                }
+                if (e.key === 'd') {
+                    if (vimPrefixRef.current === 'd') {
+                        const line = view.state.doc.lineAt(head);
+                        const end = line.to + (line.to < view.state.doc.length ? 1 : 0);
+                        view.dispatch({ changes: { from: line.from, to: end } });
+                        vimPrefixRef.current = '';
+                    } else vimPrefixRef.current = 'd';
+                    return;
+                }
+                vimPrefixRef.current = '';
+                if (e.key === 'x') {
+                    view.dispatch({ changes: { from: head, to: Math.min(head + 1, view.state.doc.length) } });
+                    view.focus();
+                }
+                return;
+            }
+            if (vimEnabledRef.current) return;
             if ((e.metaKey || e.ctrlKey) && e.key === 's') {
                 e.preventDefault();
                 handleSaveRef.current();
@@ -441,7 +467,7 @@ export function WorkspaceEditor({
                 handleCloseRef.current();
                 return;
             }
-            if (e.key === 'Escape' && !e.defaultPrevented && !dirty) {
+            if (e.key === 'Escape' && !e.defaultPrevented && !dirty && !vimEnabledRef.current) {
                 handleCloseRef.current();
             }
         };
