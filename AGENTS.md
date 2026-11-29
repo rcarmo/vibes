@@ -259,6 +259,7 @@ For changes affecting user flows, update or add Playwright tests under `referenc
 
 ## Repository hygiene
 
+- Use Rui's GitHub identity (`rcarmo`) for all new commits, as both author and committer: `Rui Carmo <392683+rcarmo@users.noreply.github.com>`. Set `user.name` and `user.email` in both local and global Git config before committing; do not use Gmail.
 - Do not edit `static/dist/*` directly.
 - Do not mix generated bundle diffs with unrelated source changes unless a rebuild is required.
 - Keep commits focused: dependency updates, backend API changes, frontend refactors and generated rebuilds should be easy to review.
