@@ -1,5 +1,5 @@
-import { html, render, useState, useEffect, useCallback, useRef } from './vendor/preact-htm.js';
-import { getTimeline, getPostsByHashtag, searchPosts, getThread, deletePost, getMediaUrl, getAgents, getAgentModels, getAgentTurnPreview, setAgentTurnPanelExpanded, getWorkspaceFile, updateWorkspaceFile, getAgentContext, getAgentStatus, removeAgentQueueItem, steerAgentQueueItem, cancelAgentTurn, SSEClient } from './api.ts';
+import { html, render, useState, useEffect, useLayoutEffect, useCallback, useRef } from './vendor/preact-htm.js';
+import { getTimeline, getPostsByHashtag, searchPosts, getThread, deletePost, getMediaUrl, getAgents, getAgentModels, getAgentTurnPreview, setAgentTurnPanelExpanded, getWorkspaceFile, updateWorkspaceFile, getAgentContext, getSessionCompaction, compactSession, getAgentStatus, removeAgentQueueItem, steerAgentQueueItem, moveAgentQueueItemUp, cancelAgentTurn, SSEClient } from './api.ts';
 import { getAgentProviders } from './features/backends/backend-api.ts';
 import { ComposeBox } from './components/compose-box.ts';
 import { Timeline } from './components/timeline.ts';
@@ -640,10 +640,35 @@ const dedupePosts = (items) => {
  * Main App component
  */
 function App() {
-    const [sessionId] = useState(() => {
+    const [sessionId, setSessionId] = useState(() => {
         if (typeof window === 'undefined') return 'default';
         return new URLSearchParams(window.location.search).get('session') || 'default';
     });
+    const sessionIdRef = useRef(sessionId);
+    sessionIdRef.current = sessionId;
+    useEffect(() => {
+        const navigate = (event: any) => {
+            const next = String(event?.detail?.session?.id || 'default');
+            const url = new URL(window.location.href);
+            url.searchParams.set('session', next);
+            history.pushState(null, '', url.toString());
+            sessionIdRef.current = next;
+            setSessionId(next);
+            setQueuedFollowups([]);
+            setQueueError(null);
+            clearAgentRunState();
+            setAgentStatus(null);
+            setAgentDraft({ text: '', totalLines: 0 });
+            setAgentPlan('');
+            setAgentThought({ text: '', totalLines: 0 });
+            setPendingRequest(null);
+            pendingRequestRef.current = null;
+            setContextUsage({ tokens: 0, contextWindow: 0, percent: 0 });
+            setPosts(null);
+        };
+        window.addEventListener('vibes:session-navigating', navigate);
+        return () => window.removeEventListener('vibes:session-navigating', navigate);
+    }, []);
     const [posts, setPosts] = useState(null);
     const [hasMore, setHasMore] = useState(false);
     const [connectionStatus, setConnectionStatus] = useState('disconnected');
@@ -660,13 +685,17 @@ function App() {
     const [currentTurnId, setCurrentTurnId] = useState(null);
     const [steerQueuedTurnId, setSteerQueuedTurnId] = useState(null);
     const [queuedFollowups, setQueuedFollowups] = useState([]);
+    const [queueError, setQueueError] = useState(null);
     const [agents, setAgents] = useState({});
     const [providers, setProviders] = useState([]);
     const [activeBackendId, setActiveBackendId] = useState(null);
     const [activeModel, setActiveModel] = useState(null);
     const [activeThinkingLevel, setActiveThinkingLevel] = useState(null);
     const [supportsThinking, setSupportsThinking] = useState(false);
-    const [contextUsage, setContextUsage] = useState(null);
+    const [contextUsage, setContextUsage] = useState({ tokens: 0, contextWindow: 0, percent: 0 });
+    const [compacting, setCompacting] = useState(false);
+    const [compactionStarted, setCompactionStarted] = useState(0);
+    const [compactionElapsed, setCompactionElapsed] = useState('0:00');
     const [notificationsEnabled, setNotificationsEnabled] = useState(false);
     const [notificationPermission, setNotificationPermission] = useState('default');
     const [removingPostIds, setRemovingPostIds] = useState(() => new Set());
@@ -676,7 +705,11 @@ function App() {
         if (typeof window === 'undefined') return true;
         if (new URLSearchParams(window.location.search).has('popout')) return false;
         const stored = localStorage.getItem('workspaceOpen');
-        return stored === null ? true : stored === 'true';
+        // On compact layouts the workspace overlays the conversation. Leave it
+        // closed on first visit unless the user has chosen otherwise.
+        return stored === null
+            ? !window.matchMedia('(max-width: 1023px), (orientation: portrait)').matches
+            : stored === 'true';
     });
     const [popoutMode] = useState(() => {
         if (typeof window === 'undefined') return false;
@@ -695,6 +728,7 @@ function App() {
     const loadMoreRef = useRef(null);
     const timelineRef = useRef(null);
     const lastAgentEventRef = useRef(null);
+    const pendingScrollAnchorRef = useRef(null as { id: string; top: number } | null);
     const lastSilenceNoticeRef = useRef(0);
     const isAgentRunningRef = useRef(false);
     const draftBufferRef = useRef('');
@@ -707,6 +741,16 @@ function App() {
     const notificationsEnabledRef = useRef(false);
     const lastNotifiedIdRef = useRef(null);
     const lastAgentResponseRef = useRef(null);
+    useLayoutEffect(() => {
+        const anchor = pendingScrollAnchorRef.current;
+        const root = timelineRef.current;
+        if (!anchor || !root) return;
+        pendingScrollAnchorRef.current = null;
+        const node = root.querySelector(`#${CSS.escape(anchor.id)}`) as HTMLElement | null;
+        if (!node) return;
+        const delta = node.getBoundingClientRect().top - anchor.top;
+        root.scrollTop += delta;
+    }, [posts]);
     const lastActivityTimerRef = useRef(null);
     const lastActivityTokenRef = useRef(0);
     const appShellRef = useRef(null);
@@ -1296,12 +1340,15 @@ function App() {
         hasMoreRef.current = hasMore;
     }, [hasMore]);
 
-    // Scroll to bottom of timeline (column-reverse: bottom is scrollTop=0)
+    // Scroll to the newest timeline content.
     const scrollToBottomRef = useRef(null);
     const scrollToBottom = useCallback(() => {
-        if (timelineRef.current) {
-            timelineRef.current.scrollTop = 0;
-        }
+        const scroll = () => {
+            if (!timelineRef.current) return;
+            timelineRef.current.scrollTo({ top: 0 });
+        };
+        scroll();
+        requestAnimationFrame(scroll);
     }, []);
     scrollToBottomRef.current = scrollToBottom;
 
@@ -1351,19 +1398,60 @@ function App() {
     
     // Load timeline or hashtag posts
     const loadPosts = useCallback(async (hashtag = null) => {
+        const requestedSession = sessionId;
         try {
             if (hashtag) {
                 const result = await getPostsByHashtag(hashtag);
+                if (sessionIdRef.current !== requestedSession) return;
                 setPosts(result.posts);
                 setHasMore(false);
             } else {
-                const result = await getTimeline(10, null, sessionId);
+                const result = await getTimeline(10, null, requestedSession);
+                if (sessionIdRef.current !== requestedSession) return;
                 setPosts(result.posts);
                 setHasMore(result.has_more);
             }
         } catch (error) {
             console.error('Failed to load posts:', error);
         }
+    }, [sessionId]);
+
+    const startCompaction = useCallback(async () => {
+        if (compacting) return;
+        const requestedSession = sessionIdRef.current;
+        const snapshot = await getSessionCompaction(requestedSession);
+        if (!snapshot?.available || !snapshot?.token || sessionIdRef.current !== requestedSession) return;
+        setCompacting(true);
+        setCompactionStarted(Date.now());
+        noteAgentActivity({ running: true, clearSilence: true });
+        try {
+            const result = await compactSession(requestedSession, snapshot.token);
+            if (sessionIdRef.current === requestedSession) setActiveTurn(result.turn_id);
+        } catch (error) {
+            if (sessionIdRef.current === requestedSession) setCompacting(false);
+            throw error;
+        }
+    }, [compacting, noteAgentActivity, setActiveTurn]);
+
+    useEffect(() => {
+        if (!compacting || !compactionStarted) return;
+        const tick = () => {
+            const seconds = Math.floor((Date.now() - compactionStarted) / 1000);
+            setCompactionElapsed(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
+        };
+        tick();
+        const timer = setInterval(tick, 1000);
+        return () => clearInterval(timer);
+    }, [compacting, compactionStarted]);
+
+    const refreshContextUsage = useCallback(async () => {
+        const requestedSession = sessionIdRef.current;
+        try {
+            const ctx = await getAgentContext(requestedSession);
+            if (sessionIdRef.current === requestedSession && ctx?.pct != null) {
+                setContextUsage({ tokens: ctx.used ?? 0, contextWindow: ctx.total ?? 0, percent: ctx.pct * 100 });
+            }
+        } catch { /* a later refresh can recover */ }
     }, []);
 
     const handleConnectionStatusChange = useCallback((status) => {
@@ -1382,10 +1470,11 @@ function App() {
             hasConnectedOnceRef.current = true;
         }
         // On every (re)connect, poll agent status to restore in-flight state
-        getAgentStatus().then((statusData) => {
-            if (!statusData) return;
+        const requestedSession = sessionIdRef.current;
+        getAgentStatus(requestedSession).then((statusData) => {
+            if (!statusData || sessionIdRef.current !== requestedSession) return;
             syncQueueState(statusData);
-            const turns = (statusData.active_turns || []).filter((turn) => (turn.session_id || 'default') === sessionId);
+            const turns = (statusData.active_turns || []).filter((turn) => (turn.session_id || 'default') === sessionIdRef.current);
             if (turns.length > 0) {
                 const turn = turns[turns.length - 1];
                 setActiveTurn(turn.turn_id);
@@ -1400,37 +1489,43 @@ function App() {
             }
         }).catch(() => {});
         // Always refresh context usage on reconnect
-        getAgentContext().then(ctx => {
-            if (ctx && ctx.percent != null) setContextUsage(ctx);
-        }).catch(() => {});
+        refreshContextUsage();
         const { currentHashtag: activeHashtag, searchQuery: activeSearch } = viewStateRef.current;
         if (!activeHashtag && !activeSearch) {
             loadPosts();
         }
-    }, [clearAgentRunState, loadPosts, setActiveTurn, noteAgentActivity, syncQueueState]);
+    }, [clearAgentRunState, loadPosts, sessionId, setActiveTurn, noteAgentActivity, syncQueueState]);
     
     // Load older messages (prepend)
     const loadMore = useCallback(async () => {
         if (!posts || posts.length === 0) return;
-        
+        const root = timelineRef.current;
+        const anchor = root?.querySelector('.timeline-content .post') as HTMLElement | null;
+        const previousTop = anchor?.getBoundingClientRect().top ?? null;
+        const requestedSession = sessionId;
         // Find oldest post id
         const sortedPosts = posts.slice().sort((a, b) => a.id - b.id);
         const oldestId = sortedPosts[0].id;
         
         console.log('Loading more before id:', oldestId);
         try {
-            const result = await getTimeline(5, oldestId, sessionId);
+            const result = await getTimeline(5, oldestId, requestedSession);
+            if (sessionIdRef.current !== requestedSession) return;
             console.log('Loaded:', result.posts.length, 'has_more:', result.has_more);
             if (result.posts.length > 0) {
                 setPosts(prev => dedupePosts([...result.posts, ...(prev || [])]));
                 setHasMore(result.has_more);
+                requestAnimationFrame(() => {
+                    const next = anchor?.getBoundingClientRect().top;
+                    if (previousTop != null && next != null && root) root.scrollTop += next - previousTop;
+                });
             } else {
                 setHasMore(false);
             }
         } catch (error) {
             console.error('Failed to load more posts:', error);
         }
-    }, [posts, timelineRef]);
+    }, [posts, sessionId]);
 
     useEffect(() => {
         loadMoreRef.current = loadMore;
@@ -1471,7 +1566,7 @@ function App() {
         setPosts(null);
         try {
             const result = await searchPosts(query.trim());
-            setPosts(result.results);
+            setPosts(result.posts || result.results || []);
             setHasMore(false);
         } catch (error) {
             console.error('Failed to search:', error);
@@ -1561,7 +1656,12 @@ function App() {
             setActiveBackendId(activeProviderId);
             const activeProvider = getProviderById(nextProviders, activeProviderId);
             const defaultAgent = (data?.agents || []).find((agent) => agent.id === activeProviderId) || (data?.agents || []).find((agent) => agent.active) || null;
-            getAgentModels(sessionId).then((state) => setActiveModel(state.current || state.model || activeProvider?.model || resolveAgentModel(defaultAgent))).catch(() => {});
+            const requestedSession = sessionIdRef.current;
+            getAgentModels(requestedSession).then((state) => {
+                if (sessionIdRef.current === requestedSession) {
+                    setActiveModel(state.current || state.model || activeProvider?.model || resolveAgentModel(defaultAgent));
+                }
+            }).catch(() => {});
             applyBranding(defaultAgent?.name || activeProvider?.label, defaultAgent?.avatar_url);
             const nextUser = data?.user || {};
             setUserProfile((prev) => {
@@ -1611,23 +1711,22 @@ function App() {
         });
     }, []);
 
-    const handleQueueRemove = useCallback(async (rowId) => {
-        if (rowId == null) return;
+    const updateQueue = useCallback(async (action: 'remove' | 'steer' | 'move', rowId: string | number) => {
+        if (rowId == null) return false;
+        const requestedSession = sessionIdRef.current;
+        setQueueError(null);
         try {
-            await removeAgentQueueItem(rowId);
+            if (action === 'remove') await removeAgentQueueItem(rowId, requestedSession);
+            else if (action === 'steer') await steerAgentQueueItem(rowId, requestedSession);
+            else await moveAgentQueueItemUp(rowId, requestedSession);
+            return sessionIdRef.current === requestedSession;
         } catch (error) {
-            console.error('Failed to remove queued item:', error);
-            alert('Failed to remove queued item: ' + error.message);
-        }
-    }, []);
-
-    const handleQueueSteer = useCallback(async (rowId) => {
-        if (rowId == null) return;
-        try {
-            await steerAgentQueueItem(rowId);
-        } catch (error) {
-            console.error('Failed to steer queued item:', error);
-            alert('Failed to steer queued item: ' + error.message);
+            if (sessionIdRef.current === requestedSession) {
+                setQueueError(action === 'steer'
+                    ? 'Queued item could not be sent as steering: ' + error.message
+                    : 'Could not update queued follow-up: ' + error.message);
+            }
+            return false;
         }
     }, []);
 
@@ -1659,14 +1758,20 @@ function App() {
 
     const handleAbortTurn = useCallback(async () => {
         const threadID = agentStatus?.thread_id ?? pendingRequest?.thread_id ?? null;
-        await cancelAgentTurn(activeBackendId || 'default', threadID);
+        await cancelAgentTurn(activeBackendId || 'default', threadID, sessionId, currentTurnIdRef.current);
         clearAgentRunState();
         setAgentStatus({ type: 'cancelled', title: 'Stopping current turn…' });
-    }, [activeBackendId, agentStatus?.thread_id, pendingRequest?.thread_id, clearAgentRunState]);
+    }, [activeBackendId, agentStatus?.thread_id, pendingRequest?.thread_id, clearAgentRunState, sessionId]);
 
     useEffect(() => {
         loadAgents();
+        refreshContextUsage();
+        getAgentStatus(sessionId).then((status) => {
+            if (sessionIdRef.current === sessionId) syncQueueState(status);
+        }).catch(() => {});
+    }, [loadAgents, refreshContextUsage, sessionId, syncQueueState]);
 
+    useEffect(() => {
         const saved = parseInt(localStorage.getItem('sidebarWidth') || '', 10);
         const width = Number.isFinite(saved) ? Math.min(Math.max(saved, 160), 600) : 280;
         sidebarWidthRef.current = width;
@@ -1680,7 +1785,7 @@ function App() {
         if (appShellRef.current) {
             appShellRef.current.style.setProperty('--editor-width', `${editorW}px`);
         }
-    }, [loadAgents]);
+    }, []);
 
     // Silence detection timer
     useEffect(() => {
@@ -1715,8 +1820,9 @@ function App() {
 
     const handleSseEvent = useCallback((eventType, data) => {
         const eventSessionId = data?.session_id || data?.data?.session_id;
-        if (eventSessionId && eventSessionId !== sessionId) return;
+        if (eventSessionId && eventSessionId !== sessionIdRef.current) return;
         const turnId = data?.turn_id;
+        if (data?.value && typeof data.value === 'object') data = { ...data.value, session_id: data.session_id, turn_id: data.turn_id, thread_id: data.thread_id, backend_id: data.backend_id };
 
         if (eventType === 'connected') {
             setAgentStatus(null);
@@ -1734,7 +1840,11 @@ function App() {
 
         if (eventType === 'agent_session_update') {
             if (typeof data?.context_pct === 'number') {
-                setContextUsage((prev) => ({ ...(prev || {}), percent: Math.round(data.context_pct * 100) }));
+                setContextUsage((prev) => ({
+                    tokens: data.context_tokens ?? prev.tokens,
+                    contextWindow: data.context_window ?? prev.contextWindow,
+                    percent: data.context_pct * 100,
+                }));
             }
             if (data?.session_metadata) {
                 loadAgents();
@@ -1743,10 +1853,20 @@ function App() {
         }
 
         if (eventType === 'agent_status') {
+            if (data?.turn_id?.startsWith('compaction-')) setCompacting(data.type === 'thinking');
+            if (data?.type === 'done' && data?.turn_id?.startsWith('compaction-')) setCompacting(false);
+            if (typeof data?.context_pct === 'number') {
+                setContextUsage((prev) => ({
+                    ...prev,
+                    tokens: data.context_tokens ?? prev.tokens,
+                    contextWindow: data.context_window ?? prev.contextWindow,
+                    percent: data.context_pct * 100,
+                }));
+            }
             if (data?.model !== undefined) setActiveModel(data.model);
             if (data?.thinking_level !== undefined) setActiveThinkingLevel(data.thinking_level ?? null);
             if (data?.supports_thinking !== undefined) setSupportsThinking(Boolean(data.supports_thinking));
-            if (typeof data?.context_pct === 'number') setContextUsage((prev) => ({ ...(prev || {}), percent: Math.round(data.context_pct * 100) }));
+            if (typeof data?.context_pct === 'number') setContextUsage((prev) => ({ ...prev, percent: data.context_pct * 100 }));
             if (data?.type === 'response' && (data?.model !== undefined || data?.thinking_level !== undefined || data?.context_pct !== undefined)) {
                 return;
             }
@@ -1766,7 +1886,7 @@ function App() {
                 setAgentThought({ text: '', totalLines: 0 });
                 setPendingRequest(null);
                 // Refresh context usage after turn completes
-                getAgentContext().then(ctx => { if (ctx && ctx.percent != null) setContextUsage(ctx); }).catch(() => {});
+                refreshContextUsage();
             } else {
                 wasAgentActiveRef.current = true;
                 if (turnId) setActiveTurn(turnId);
@@ -1926,6 +2046,7 @@ function App() {
         }
 
         if (eventType === 'agent_followup_queued') {
+            if (String(data?.session_id || 'default') !== sessionIdRef.current) return;
             setQueuedFollowups((prev) => {
                 if (prev.some((item) => item.row_id === data?.row_id)) return prev;
                 return [...prev, data].sort((a, b) => (a.created_at || 0) - (b.created_at || 0));
@@ -1933,7 +2054,12 @@ function App() {
             return;
         }
 
+        if (eventType === 'agent_followups_reordered') {
+            if (String(data?.session_id || 'default') !== sessionIdRef.current) return;
+            if (Array.isArray(data?.items)) setQueuedFollowups(data.items);
+        }
         if (eventType === 'agent_followup_consumed' || eventType === 'agent_followup_removed') {
+            if (String(data?.session_id || sessionIdRef.current) !== sessionIdRef.current) return;
             setQueuedFollowups((prev) => prev.filter((item) => item.row_id !== data?.row_id));
             return;
         }
@@ -2006,12 +2132,27 @@ function App() {
                     return;
                 }
             }
+            const root = timelineRef.current;
+            const rootBox = root?.getBoundingClientRect();
+            const postsForAnchor = root ? Array.from(root.querySelectorAll('.post')) : [];
+            const visibleAnchor = root && rootBox
+                ? postsForAnchor.slice().reverse().find((node: any) => {
+                    const box = node.getBoundingClientRect();
+                    return box.bottom > rootBox.top && box.top < rootBox.bottom;
+                }) as HTMLElement | undefined
+                : undefined;
+            const anchorTop = visibleAnchor?.getBoundingClientRect().top ?? null;
+            const following = !root || Math.abs(root.scrollTop) < Math.max(80, root.clientHeight * 0.1);
             setPosts(prev => {
                 if (!prev) return [data];
                 if (prev.some((post) => post.id === data.id)) return prev;
                 return [...prev, data];
             });
-            scrollToBottomRef.current?.();
+            if (!following && root && visibleAnchor && anchorTop != null) {
+                pendingScrollAnchorRef.current = { id: visibleAnchor.id, top: anchorTop };
+            } else if (following) {
+                requestAnimationFrame(() => scrollToBottomRef.current?.());
+            }
         }
         // Update existing post (e.g., when link previews are fetched)
         if (eventType === 'interaction_updated') {
@@ -2030,7 +2171,7 @@ function App() {
         if (eventType === 'agents_changed') {
             loadAgents();
         }
-    }, [clearAgentRunState, loadAgents, setActiveTurn, noteAgentActivity, removeStalledPost, updateAgentProfile, updateUserProfile]);
+    }, [clearAgentRunState, loadAgents, sessionId, setActiveTurn, noteAgentActivity, removeStalledPost, updateAgentProfile, updateUserProfile]);
 
     // Set up SSE connection
     useEffect(() => {
@@ -2075,9 +2216,10 @@ function App() {
                     const statusData = await getAgentStatus();
                     if (!statusData) return;
                     syncQueueState(statusData);
-                    const turns = statusData.active_turns || [];
+                    const turns = (statusData.active_turns || []).filter((turn) => (turn.session_id || 'default') === sessionIdRef.current);
                     if (turns.length > 0) {
                         const turn = turns[turns.length - 1];
+                        setActiveTurn(turn.turn_id);
                         const lastStatus = turn.last_status;
                         if (lastStatus && turn.turn_id === currentTurnIdRef.current) {
                             noteAgentActivity({ running: true });
@@ -2093,10 +2235,8 @@ function App() {
                             }
                         }
                         // Refresh context usage while agent is working
-                        getAgentContext().then(ctx => {
-                            if (ctx && ctx.percent != null) setContextUsage(ctx);
-                        }).catch(() => {});
-                    } else if (!statusData.busy) {
+                        refreshContextUsage();
+                    } else {
                         // Server says no active turns but UI thinks agent is active —
                         // the done/error SSE event was likely lost.
                         if (isAgentRunningRef.current) {
@@ -2108,9 +2248,7 @@ function App() {
                             setAgentPlan('');
                             setAgentThought({ text: '', totalLines: 0 });
                             // Refresh context usage since the turn completed
-                            getAgentContext().then(ctx => {
-                                if (ctx && ctx.percent != null) setContextUsage(ctx);
-                            }).catch(() => {});
+                            refreshContextUsage();
                         }
                     }
                 } catch {
@@ -2390,9 +2528,14 @@ function App() {
                     thinkingLevel=${activeThinkingLevel}
                     supportsThinking=${supportsThinking}
                     contextUsage=${contextUsage}
+                    onCompact=${startCompaction}
+                    compacting=${compacting}
+                    compactionElapsed=${compactionElapsed}
                     queuedFollowups=${queuedFollowups}
-                    onQueueRemove=${handleQueueRemove}
-                    onQueueSteer=${handleQueueSteer}
+                    queueError=${queueError}
+                    onQueueRemove=${(id) => updateQueue('remove', id)}
+                    onQueueSteer=${(id) => updateQueue('steer', id)}
+                    onQueueMoveUp=${(id) => updateQueue('move', id)}
                     onModelChange=${setActiveModel}
                     onModelStateChange=${applyModelState}
                     onCommandResult=${handleCommandResult}

@@ -154,78 +154,125 @@ func (pb *PermissionBroker) RespondHandler() http.HandlerFunc {
 
 // QueueItem represents a queued follow-up message.
 type QueueItem struct {
-	RowID   int64  `json:"row_id"`
-	Content string `json:"content"`
-	Mode    string `json:"mode"` // "queue" or "steer"
+	RowID     int64  `json:"row_id"`
+	Content   string `json:"content"`
+	Mode      string `json:"mode"`
+	ThreadID  int64  `json:"thread_id,omitempty"`
+	AgentID   string `json:"agent_id,omitempty"`
+	SessionID string `json:"session_id"`
+	TurnID    string `json:"turn_id,omitempty"`
+	request   agentMessageRequest
 }
 
-// FollowUpQueue manages queued messages and steering messages.
+// FollowUpQueue holds follow-ups until the active turn settles.
 type FollowUpQueue struct {
 	mu     sync.Mutex
 	items  []QueueItem
 	nextID int64
 }
 
-// NewFollowUpQueue creates an empty queue.
-func NewFollowUpQueue() *FollowUpQueue {
-	return &FollowUpQueue{}
+func NewFollowUpQueue() *FollowUpQueue { return &FollowUpQueue{} }
+
+func (q *FollowUpQueue) Add(content, mode string) QueueItem {
+	return q.add(QueueItem{Content: content, Mode: mode, SessionID: "default"})
 }
 
-// Add enqueues a follow-up message.
-func (q *FollowUpQueue) Add(content, mode string) QueueItem {
+func (q *FollowUpQueue) add(item QueueItem) QueueItem {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.nextID++
-	item := QueueItem{RowID: q.nextID, Content: content, Mode: mode}
+	item.RowID = q.nextID
 	q.items = append(q.items, item)
 	return item
 }
 
-// Remove removes an item by row ID.
 func (q *FollowUpQueue) Remove(rowID int64) bool {
+	_, ok := q.removeFor(rowID, "default")
+	return ok
+}
+
+func (q *FollowUpQueue) removeFor(rowID int64, sessionID string) (QueueItem, bool) {
+	return q.take(func(item QueueItem) bool { return item.RowID == rowID && item.SessionID == sessionID })
+}
+
+func (q *FollowUpQueue) Pop() (QueueItem, bool) {
+	return q.take(func(item QueueItem) bool { return item.SessionID == "default" })
+}
+
+func (q *FollowUpQueue) popFor(sessionID string, threadID int64) (QueueItem, bool) {
+	return q.take(func(item QueueItem) bool { return item.SessionID == sessionID && item.ThreadID == threadID })
+}
+
+func (q *FollowUpQueue) take(match func(QueueItem) bool) (QueueItem, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for i, item := range q.items {
-		if item.RowID == rowID {
-			q.items = append(q.items[:i], q.items[i+1:]...)
-			return true
+		if match(item) {
+			copy(q.items[i:], q.items[i+1:])
+			q.items[len(q.items)-1] = QueueItem{}
+			q.items = q.items[:len(q.items)-1]
+			return item, true
 		}
 	}
-	return false
+	return QueueItem{}, false
 }
 
-// Pop removes and returns the first item (FIFO).
-func (q *FollowUpQueue) Pop() (QueueItem, bool) {
+// restore returns a failed admission to the front of the queue without changing its identity.
+func (q *FollowUpQueue) restore(item QueueItem) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if len(q.items) == 0 {
-		return QueueItem{}, false
+	q.items = append(q.items, QueueItem{})
+	copy(q.items[1:], q.items)
+	q.items[0] = item
+}
+
+func (q *FollowUpQueue) List() []QueueItem { return q.listFor("default") }
+
+func (q *FollowUpQueue) listFor(sessionID string) []QueueItem {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	result := []QueueItem{}
+	for _, item := range q.items {
+		if item.SessionID == sessionID {
+			result = append(result, item)
+		}
 	}
-	item := q.items[0]
-	q.items = q.items[1:]
-	return item, true
-}
-
-// List returns all queued items.
-func (q *FollowUpQueue) List() []QueueItem {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	result := make([]QueueItem, len(q.items))
-	copy(result, q.items)
 	return result
 }
 
-// PromoteToSteer changes an item's mode to "steer".
-func (q *FollowUpQueue) PromoteToSteer(rowID int64) bool {
+func (q *FollowUpQueue) moveUp(rowID int64, sessionID string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	previous := -1
+	for i, item := range q.items {
+		if item.SessionID != sessionID {
+			continue
+		}
+		if item.RowID == rowID {
+			if previous >= 0 {
+				q.items[previous], q.items[i] = q.items[i], q.items[previous]
+			}
+			return true
+		}
+		previous = i
+	}
+	return false
+}
+
+func (q *FollowUpQueue) PromoteToSteer(rowID int64) (QueueItem, bool) {
+	return q.promoteFor(rowID, "default")
+}
+
+func (q *FollowUpQueue) promoteFor(rowID int64, sessionID string) (QueueItem, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for i := range q.items {
-		if q.items[i].RowID == rowID {
+		if q.items[i].RowID == rowID && q.items[i].SessionID == sessionID {
 			q.items[i].Mode = "steer"
-			return true
+			return q.items[i], true
 		}
 	}
-	return false
+	return QueueItem{}, false
 }
 
 // ── Shell Execution ──────────────────────────────────────────────

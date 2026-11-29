@@ -2,7 +2,7 @@
   "runtime": "vibes-go",
   "version": "go-parity-session-api-v0.3",
   "lifecycle": {
-    "prepare": "mkdir -p \"$FIXTURES_ROOT/pi\" \"$FIXTURES_ROOT/ws\" \"$FIXTURES_ROOT/db\" && printf '{\"providers\":{\"fixture\":{\"baseUrl\":\"%s\",\"api\":\"openai-completions\",\"apiKey\":\"fixture-local-only\",\"models\":[{\"id\":\"fixture-1\"},{\"id\":\"fixture-2\"}]}}}' \"$FIXTURE_MODEL_URL\" > \"$FIXTURES_ROOT/pi/models.json\"",
+    "prepare": "mkdir -p \"$FIXTURES_ROOT/pi\" \"$FIXTURES_ROOT/ws/fixture-folder\" \"$FIXTURES_ROOT/db\" && printf '{\"providers\":{\"fixture\":{\"baseUrl\":\"%s\",\"api\":\"openai-completions\",\"apiKey\":\"fixture-local-only\",\"models\":[{\"id\":\"fixture-1\",\"contextWindow\":128000},{\"id\":\"fixture-2\",\"contextWindow\":128000}]}}}' \"$FIXTURE_MODEL_URL\" > \"$FIXTURES_ROOT/pi/models.json\"",
     "start": "REPO=\"$(cd ../.. && pwd)\" && cd \"$FIXTURES_ROOT/ws\" && PI_CODING_AGENT_DIR=\"$FIXTURES_ROOT/pi\" VIBES_HOST=127.0.0.1 VIBES_PORT=$FIXTURES_PORT VIBES_DB_PATH=\"$FIXTURES_ROOT/db/vibes.db\" VIBES_WORKSPACE=\"$FIXTURES_ROOT/ws\" VIBES_DEFAULT_AGENT=pi VIBES_SKIP_FIRST_RUN=true VIBES_PI_ENABLED=true VIBES_PI_AGENT=\"${VIBES_PI_BINARY:-pi} --model fixture/fixture-1\" exec \"${VIBES_GO_BINARY:-$REPO/vibes}\""
   },
   "readiness": {
@@ -47,6 +47,9 @@
     "@cap-session-manage"
   ],
   "skips": "skips.json",
+  "commands": {
+    "selectModel": "/model fixture/{model}"
+  },
   "tools": {
     "openFile": "open_file"
   }

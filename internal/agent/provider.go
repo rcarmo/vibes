@@ -43,16 +43,18 @@ type Provider interface {
 
 // ProviderStatus represents the agent's current state.
 type ProviderStatus struct {
-	State      string                 // "idle", "busy", "error", "stopped"
-	Model      string                 // current model name
-	ContextPct float64                // context window usage (0.0–1.0)
-	ThreadID   int64                  `json:"thread_id,omitempty"`
-	BackendID  string                 `json:"backend_id,omitempty"`
-	Generation int                    `json:"generation,omitempty"`
-	Busy       bool                   `json:"busy,omitempty"`
-	TurnID     string                 `json:"turn_id,omitempty"`
-	SessionID  string                 `json:"session_id,omitempty"`
-	LastStatus map[string]interface{} `json:"last_status,omitempty"`
+	State         string                 // "idle", "busy", "error", "stopped"
+	Model         string                 // current model name
+	ContextPct    float64                // fraction of the window in use; may exceed 1
+	ContextTokens int64                  // reported input tokens, when known
+	ContextWindow int64                  // model limit in tokens, when known
+	ThreadID      int64                  `json:"thread_id,omitempty"`
+	BackendID     string                 `json:"backend_id,omitempty"`
+	Generation    int                    `json:"generation,omitempty"`
+	Busy          bool                   `json:"busy,omitempty"`
+	TurnID        string                 `json:"turn_id,omitempty"`
+	SessionID     string                 `json:"session_id,omitempty"`
+	LastStatus    map[string]interface{} `json:"last_status,omitempty"`
 }
 
 // ProviderCapabilities describes optional backend features. The frontend uses

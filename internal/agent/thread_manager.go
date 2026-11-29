@@ -85,9 +85,9 @@ func (l *ThreadLease) SetTurnScope(scope TurnScope) {
 }
 
 func (l *ThreadLease) ClearTurnScope() {
-	l.entry.currentTurnMu.Lock()
-	l.entry.currentTurn = nil
-	l.entry.currentTurnMu.Unlock()
+	// Keep the last admitted scope until the next turn replaces it. Providers
+	// can emit final cancellation/session events after Prompt returns; retiring
+	// the scope here makes those events unrouteable and loses durable status.
 }
 
 // ThreadManager owns provider processes for ACP backends that need one session
@@ -330,6 +330,48 @@ func (m *ThreadManager) Get(threadID int64) (Provider, string, int, bool) {
 	return entry.provider, entry.backendID, entry.generation, true
 }
 
+// Compact runs a Pi-compatible compaction command while owning the idle thread.
+func (m *ThreadManager) Compact(threadID int64, scope TurnScope, run func(Provider) error) error {
+	m.mu.Lock()
+	entry := m.threads[threadID]
+	if entry == nil {
+		m.mu.Unlock()
+		return fmt.Errorf("thread %d not found", threadID)
+	}
+	if entry.busy {
+		m.mu.Unlock()
+		return ErrThreadBusy
+	}
+	entry.busy = true
+	scope.BackendID = entry.backendID
+	scope.Generation = entry.generation
+	entry.currentTurnMu.Lock()
+	entry.currentTurn = &scope
+	entry.currentTurnMu.Unlock()
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		if m.threads[threadID] == entry {
+			entry.busy = false
+		}
+		m.mu.Unlock()
+	}()
+	return run(entry.provider)
+}
+
+func (m *ThreadManager) CancelCompaction(threadID int64) error {
+	m.mu.Lock()
+	entry := m.threads[threadID]
+	m.mu.Unlock()
+	if entry == nil {
+		return nil
+	}
+	if provider, ok := entry.provider.(interface{ AbortCompaction() error }); ok {
+		return provider.AbortCompaction()
+	}
+	return entry.provider.Cancel()
+}
+
 func (m *ThreadManager) Cancel(threadID int64) error {
 	provider, _, _, ok := m.Get(threadID)
 	if !ok {
@@ -354,6 +396,11 @@ func (m *ThreadManager) Snapshot() []ProviderStatus {
 		status.Generation = entry.generation
 		status.BackendID = entry.backendID
 		status.Busy = entry.busy
+		entry.currentTurnMu.Lock()
+		if scope := entry.currentTurn; scope != nil {
+			status.SessionID, status.TurnID = scope.SessionID, scope.TurnID
+		}
+		entry.currentTurnMu.Unlock()
 		result = append(result, status)
 	}
 	return result

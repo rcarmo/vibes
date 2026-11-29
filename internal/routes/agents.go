@@ -25,15 +25,16 @@ func Agents(registry *agent.Registry, threadAgents *agent.ThreadManager, databas
 	turnMgr := NewTurnManager()
 	return func(r chi.Router) {
 		r.Get("/", listAgents(registry))
-		r.Get("/status", getAgentStatus(registry, threadAgents, database))
+		r.Get("/status", getAgentStatus(registry, threadAgents, database, queue))
 		r.Get("/providers", getProviders(registry))
 		r.Post("/providers/{id}/activate", activateProvider(registry))
-		r.Post("/{id}/message", sendAgentMessage(registry, threadAgents, database, broker))
-		r.Post("/{id}/cancel", cancelAgentTurn(registry, threadAgents, broker))
+		r.Post("/{id}/message", sendAgentMessage(registry, threadAgents, database, broker, queue))
+		r.Post("/{id}/cancel", cancelAgentTurn(registry, threadAgents, database, broker))
 		r.Get("/models", getAgentModels(registry))
 		r.Get("/queue", getQueue(queue))
-		r.Post("/queue-remove", removeQueueItem(queue))
-		r.Post("/queue-steer", steerQueueItem(queue))
+		r.Post("/queue-remove", removeQueueItem(queue, broker))
+		r.Post("/queue-move-up", moveQueueItem(queue, broker))
+		r.Post("/queue-steer", steerQueueItem(queue, broker))
 		r.Get("/turn/{id}", getTurnPreviewHandler(turnMgr))
 		r.Post("/turn/{id}/panel", setTurnPanelHandler(turnMgr))
 		r.Post("/respond", permissionBroker.RespondHandler())
@@ -61,7 +62,11 @@ func listAgents(registry *agent.Registry) http.HandlerFunc {
 	}
 }
 
-func getAgentStatus(registry *agent.Registry, threadAgents *agent.ThreadManager, database *db.DB) http.HandlerFunc {
+func getAgentStatus(registry *agent.Registry, threadAgents *agent.ThreadManager, database *db.DB, queues ...*FollowUpQueue) http.HandlerFunc {
+	var followups *FollowUpQueue
+	if len(queues) > 0 {
+		followups = queues[0]
+	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, err := registry.Get("default")
 		if err != nil {
@@ -84,13 +89,17 @@ func getAgentStatus(registry *agent.Registry, threadAgents *agent.ThreadManager,
 				break
 			}
 		}
+		queued := []QueueItem{}
+		if followups != nil {
+			queued = followups.listFor(normalizeSessionID(r.URL.Query().Get("session_id")))
+		}
 		jsonResp(w, map[string]interface{}{
 			"status":           active,
 			"model":            status.Model,
 			"context_pct":      status.ContextPct,
 			"agent_id":         p.ID(),
 			"active_turns":     turns,
-			"queued_followups": []interface{}{},
+			"queued_followups": queued,
 			"pending_steers":   []interface{}{},
 		})
 	}
@@ -105,21 +114,41 @@ func getProviders(registry *agent.Registry) http.HandlerFunc {
 	}
 }
 
-func cancelAgentTurn(registry *agent.Registry, threadAgents *agent.ThreadManager, broker *sse.Broker) http.HandlerFunc {
+func cancelAgentTurn(registry *agent.Registry, threadAgents *agent.ThreadManager, database *db.DB, broker *sse.Broker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
 		var req struct {
-			ThreadID *int64 `json:"thread_id"`
+			ThreadID  *int64 `json:"thread_id"`
+			SessionID string `json:"session_id"`
+			TurnID    string `json:"turn_id"`
 		}
 		if r.Body != nil {
 			_ = json.NewDecoder(r.Body).Decode(&req)
 		}
+		if threadAgents != nil && req.ThreadID == nil && req.TurnID != "" {
+			turns, err := database.ActiveTurns()
+			if err == nil {
+				for _, turn := range turns {
+					if turn.TurnID == req.TurnID && (req.SessionID == "" || turn.SessionID == req.SessionID) {
+						threadID := turn.ThreadID
+						req.ThreadID = &threadID
+						break
+					}
+				}
+			}
+		}
 		if threadAgents != nil && req.ThreadID != nil {
-			if err := threadAgents.Cancel(*req.ThreadID); err != nil {
+			var err error
+			if strings.HasPrefix(req.TurnID, "compaction-") {
+				err = threadAgents.CancelCompaction(*req.ThreadID)
+			} else {
+				err = threadAgents.Cancel(*req.ThreadID)
+			}
+			if err != nil {
 				jsonError(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
-			broker.Broadcast(sse.Event{Type: "agent_status", Data: map[string]interface{}{"type": "cancelled", "thread_id": *req.ThreadID}})
+			broker.Broadcast(sse.Event{Type: "agent_status", Data: map[string]interface{}{"type": "cancelled", "thread_id": *req.ThreadID, "turn_id": req.TurnID, "session_id": req.SessionID}})
 			jsonResp(w, map[string]any{"status": "cancelled", "thread_id": *req.ThreadID})
 			return
 		}
@@ -155,23 +184,40 @@ func activateProvider(registry *agent.Registry) http.HandlerFunc {
 	}
 }
 
-func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManager, database *db.DB, broker *sse.Broker) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		agentID := chi.URLParam(r, "id")
+type agentMessageRequest struct {
+	Content         string                     `json:"content"`
+	ThreadID        *int64                     `json:"thread_id"`
+	MediaIDs        []int64                    `json:"media_ids"`
+	BackendID       string                     `json:"backend_id"`
+	Context         []agent.PromptResourceLink `json:"context"`
+	ClientRequestID string                     `json:"client_request_id"`
+	SessionID       string                     `json:"session_id"`
+}
 
-		var req struct {
-			Content         string                     `json:"content"`
-			ThreadID        *int64                     `json:"thread_id"`
-			MediaIDs        []int64                    `json:"media_ids"`
-			BackendID       string                     `json:"backend_id"`
-			Context         []agent.PromptResourceLink `json:"context"`
-			ClientRequestID string                     `json:"client_request_id"`
-			SessionID       string                     `json:"session_id"`
-		}
-		if err := decodeJSON(r, &req); err != nil {
-			jsonError(w, "invalid body", http.StatusBadRequest)
-			return
-		}
+// dispatchResponse records admission status without making an HTTP request.
+type dispatchResponse struct {
+	header http.Header
+	status int
+}
+
+func (r *dispatchResponse) Header() http.Header { return r.header }
+func (r *dispatchResponse) WriteHeader(status int) {
+	if r.status == 0 {
+		r.status = status
+	}
+}
+func (r *dispatchResponse) Write(p []byte) (int, error) {
+	r.WriteHeader(http.StatusOK)
+	return len(p), nil
+}
+
+func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManager, database *db.DB, broker *sse.Broker, queues ...*FollowUpQueue) http.HandlerFunc {
+	var followups *FollowUpQueue
+	if len(queues) > 0 {
+		followups = queues[0]
+	}
+	var admit func(http.ResponseWriter, context.Context, string, agentMessageRequest, bool)
+	admit = func(w http.ResponseWriter, ctx context.Context, agentID string, req agentMessageRequest, dispatching bool) {
 		if req.Content == "" {
 			jsonError(w, "content is required", http.StatusBadRequest)
 			return
@@ -203,7 +249,13 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 		}
 
 		// Handle built-in slash commands locally before touching the timeline/agent.
-		if cmd, handled := HandleSlashCommand(req.Content, SlashCommandEnv{Registry: registry, DB: database, BackendID: selectedAgentID}); handled {
+		slashEnv := SlashCommandEnv{Registry: registry, DB: database, BackendID: selectedAgentID, SessionID: sessionID, Context: ctx}
+		if strings.HasPrefix(req.Content, "/") && threadAgents != nil {
+			if candidate, err := registry.Get(selectedAgentID); err == nil {
+				slashEnv.Isolated = threadAgents.IsIsolated(candidate.ID())
+			}
+		}
+		if cmd, handled := HandleSlashCommand(req.Content, slashEnv); handled {
 			if cmd.Action == "clear" {
 				jsonResp(w, map[string]interface{}{
 					"status":  "command",
@@ -256,13 +308,34 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 			jsonError(w, "unknown agent: "+selectedAgentID, http.StatusBadRequest)
 			return
 		}
-		if err := restoreSessionModel(r.Context(), database, provider, sessionID, provider.ID()); err != nil {
-			jsonError(w, err.Error(), http.StatusConflict)
-			return
-		}
-
 		backendMeta := backendMetadataFor(registry, selectedAgentID, provider.Status().Model, "prompt")
 		backendMeta.ThreadBackendGeneration = 1
+		if followups != nil {
+			if turns, turnErr := database.ActiveTurns(); turnErr == nil {
+				for _, turn := range turns {
+					if turn.SessionID == sessionID {
+						if dispatching {
+							jsonError(w, "session already has an active turn", http.StatusConflict)
+							return
+						}
+						item := followups.add(QueueItem{Content: req.Content, Mode: "queue", ThreadID: turn.ThreadID, AgentID: provider.ID(), SessionID: sessionID, TurnID: turn.TurnID, request: req})
+						broker.Broadcast(sse.Event{Type: "agent_followup_queued", Data: item})
+						w.WriteHeader(http.StatusCreated)
+						jsonResp(w, map[string]any{"status": "queued", "queued": "followup", "item": item, "thread_id": turn.ThreadID})
+						return
+					}
+				}
+			}
+		}
+		if req.ThreadID == nil {
+			if existingThreadID, lookupErr := database.LatestThreadForSession(sessionID); lookupErr == nil {
+				req.ThreadID = &existingThreadID
+			} else if !errors.Is(lookupErr, db.ErrCompactionMissing) {
+				jsonError(w, lookupErr.Error(), http.StatusInternalServerError)
+				return
+			}
+		}
+
 		fingerprintBytes, err := json.Marshal(struct {
 			Content   string                     `json:"content"`
 			ThreadID  *int64                     `json:"thread_id"`
@@ -353,6 +426,17 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 		if threadAgents != nil {
 			var isolated bool
 			reservation, isolated, err = threadAgents.Reserve(threadID, selectedAgentID, backendMeta.ThreadBackendGeneration)
+			if errors.Is(err, agent.ErrThreadBusy) && followups != nil && !dispatching {
+				item := followups.add(QueueItem{
+					Content: req.Content, Mode: "queue", ThreadID: threadID, AgentID: selectedAgentID,
+					SessionID: sessionID, TurnID: admitted.TurnID, request: req,
+				})
+				_ = database.ConfirmPromptReceipt(sessionID, requestID, json.RawMessage(`{}`))
+				broker.Broadcast(sse.Event{Type: "agent_followup_queued", Data: item})
+				w.WriteHeader(http.StatusCreated)
+				jsonResp(w, map[string]any{"status": "queued", "queued": "followup", "item": item, "thread_id": threadID})
+				return
+			}
 			if err != nil {
 				result, _ := json.Marshal(map[string]string{"error": err.Error()})
 				_ = database.RejectPromptReceipt(sessionID, requestID, http.StatusConflict, result)
@@ -402,16 +486,44 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 				})
 				defer lease.ClearTurnScope()
 			}
-			var err error
-			if richProvider, ok := activeProvider.(agent.RichPromptProvider); ok {
-				err = richProvider.PromptRequest(promptCtx, promptReq)
-			} else {
-				err = activeProvider.Prompt(promptCtx, req.Content, threadID)
+			dispatchNext := func() {
+				if followups == nil {
+					return
+				}
+				item, ok := followups.popFor(sessionID, threadID)
+				if !ok {
+					return
+				}
+				if lease != nil {
+					lease.Release()
+				}
+				response := dispatchResponse{header: make(http.Header)}
+				next := item.request
+				next.ThreadID, next.BackendID, next.SessionID = &item.ThreadID, item.AgentID, item.SessionID
+				admit(&response, promptCtx, item.AgentID, next, true)
+				if response.status != http.StatusAccepted {
+					followups.restore(item)
+					broker.Broadcast(sse.Event{Type: "agent_error", Data: map[string]any{
+						"error":     fmt.Sprintf("could not admit queued follow-up (status %d)", response.status),
+						"thread_id": threadID, "session_id": sessionID,
+					}})
+					return
+				}
+				broker.Broadcast(sse.Event{Type: "agent_followup_consumed", Data: item})
+			}
+			err := restoreSessionModel(promptCtx, database, activeProvider, sessionID, activeProvider.ID())
+			if err == nil {
+				if richProvider, ok := activeProvider.(agent.RichPromptProvider); ok {
+					err = richProvider.PromptRequest(promptCtx, promptReq)
+				} else {
+					err = activeProvider.Prompt(promptCtx, req.Content, threadID)
+				}
 			}
 			if err != nil {
 				if errors.Is(err, agent.ErrCancelled) || errors.Is(err, context.Canceled) {
 					_ = database.MarkPromptReceiptUncertain(sessionID, requestID)
-					broker.Broadcast(sse.Event{Type: "agent_status", Data: map[string]interface{}{"type": "cancelled", "turn_id": admitted.TurnID, "thread_id": threadID}})
+					broker.Broadcast(sse.Event{Type: "agent_status", Data: map[string]interface{}{"type": "cancelled", "turn_id": admitted.TurnID, "thread_id": threadID, "session_id": sessionID}})
+					dispatchNext()
 					return
 				}
 				result, _ := json.Marshal(map[string]string{"error": err.Error()})
@@ -462,6 +574,7 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 				_ = database.MarkPromptReceiptUncertain(sessionID, requestID)
 			}
 			broker.Broadcast(sse.Event{Type: "agent_response", Data: post})
+			dispatchNext()
 		}()
 
 		// Return the admitted turn and no-replay receipt immediately.
@@ -476,11 +589,19 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 		}
 		_, _ = w.Write(result)
 	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req agentMessageRequest
+		if err := decodeJSON(r, &req); err != nil {
+			jsonError(w, "invalid body", http.StatusBadRequest)
+			return
+		}
+		admit(w, r.Context(), chi.URLParam(r, "id"), req, false)
+	}
 }
 
 func restoreSessionModel(_ context.Context, database *db.DB, provider agent.Provider, sessionID, backendID string) error {
 	model, err := database.SessionModel(sessionID, backendID)
-	if err != nil || model == "" {
+	if err != nil || model == "" || model == provider.Status().Model {
 		return err
 	}
 	setter, ok := provider.(interface {
@@ -580,7 +701,9 @@ func getAgentModels(registry *agent.Registry) http.HandlerFunc {
 			AvailableModels(context.Context) ([]string, error)
 		}
 		if ml, ok := p.(modelLister); ok {
-			if listed, err := ml.AvailableModels(r.Context()); err == nil {
+			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			defer cancel()
+			if listed, err := ml.AvailableModels(ctx); err == nil {
 				models = append(models, listed...)
 			}
 		}
@@ -611,40 +734,71 @@ func getAgentModels(registry *agent.Registry) http.HandlerFunc {
 
 func getQueue(queue *FollowUpQueue) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		jsonResp(w, map[string]interface{}{"items": queue.List(), "queued_followups": queue.List()})
+		items := queue.listFor(normalizeSessionID(r.URL.Query().Get("session_id")))
+		jsonResp(w, map[string]any{"items": items, "queued_followups": items})
 	}
 }
 
-func removeQueueItem(queue *FollowUpQueue) http.HandlerFunc {
+type queueMutation struct {
+	RowID     int64  `json:"row_id"`
+	SessionID string `json:"session_id"`
+}
+
+func readQueueMutation(w http.ResponseWriter, r *http.Request) (queueMutation, bool) {
+	var req queueMutation
+	if err := decodeJSON(r, &req); err != nil || req.RowID <= 0 {
+		jsonError(w, "row_id required", http.StatusBadRequest)
+		return req, false
+	}
+	req.SessionID = normalizeSessionID(req.SessionID)
+	return req, true
+}
+
+func removeQueueItem(queue *FollowUpQueue, broker *sse.Broker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			RowID int64 `json:"row_id"`
-		}
-		if err := decodeJSON(r, &req); err != nil || req.RowID == 0 {
-			jsonError(w, "row_id required", http.StatusBadRequest)
+		req, ok := readQueueMutation(w, r)
+		if !ok {
 			return
 		}
-		if !queue.Remove(req.RowID) {
+		item, ok := queue.removeFor(req.RowID, req.SessionID)
+		if !ok {
 			jsonError(w, "queue item not found", http.StatusNotFound)
 			return
 		}
+		broker.Broadcast(sse.Event{Type: "agent_followup_removed", Data: map[string]any{"row_id": item.RowID, "session_id": item.SessionID}})
 		jsonResp(w, map[string]string{"status": "removed"})
 	}
 }
 
-func steerQueueItem(queue *FollowUpQueue) http.HandlerFunc {
+func moveQueueItem(queue *FollowUpQueue, broker *sse.Broker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			RowID int64 `json:"row_id"`
-		}
-		if err := decodeJSON(r, &req); err != nil || req.RowID == 0 {
-			jsonError(w, "row_id required", http.StatusBadRequest)
+		req, ok := readQueueMutation(w, r)
+		if !ok {
 			return
 		}
-		if !queue.PromoteToSteer(req.RowID) {
+		if !queue.moveUp(req.RowID, req.SessionID) {
 			jsonError(w, "queue item not found", http.StatusNotFound)
 			return
 		}
+		items := queue.listFor(req.SessionID)
+		broker.Broadcast(sse.Event{Type: "agent_followups_reordered", Data: map[string]any{"session_id": req.SessionID, "items": items}})
+		jsonResp(w, map[string]any{"status": "reordered", "items": items})
+	}
+}
+
+func steerQueueItem(queue *FollowUpQueue, broker *sse.Broker) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		req, ok := readQueueMutation(w, r)
+		if !ok {
+			return
+		}
+		item, ok := queue.promoteFor(req.RowID, req.SessionID)
+		if !ok {
+			jsonError(w, "queue item not found", http.StatusNotFound)
+			return
+		}
+		broker.Broadcast(sse.Event{Type: "agent_followup_removed", Data: item})
+		broker.Broadcast(sse.Event{Type: "agent_steer_queued", Data: item})
 		jsonResp(w, map[string]string{"status": "steered"})
 	}
 }

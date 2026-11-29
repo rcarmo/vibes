@@ -1,10 +1,13 @@
 package routes
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/rcarmo/vibes/internal/agent"
@@ -12,12 +15,18 @@ import (
 	"github.com/rcarmo/vibes/internal/server/sse"
 )
 
-func Sessions(database *db.DB, broker *sse.Broker, registry *agent.Registry) func(chi.Router) {
+func Sessions(database *db.DB, broker *sse.Broker, registry *agent.Registry, threadAgents ...*agent.ThreadManager) func(chi.Router) {
+	var threads *agent.ThreadManager
+	if len(threadAgents) != 0 {
+		threads = threadAgents[0]
+	}
 	return func(r chi.Router) {
 		r.Get("/", listClassicSessions(database))
 		r.Post("/", mutateClassicSession(database, broker, registry))
 		r.Get("/{id}", getClassicSession(database))
 		r.Get("/{id}/model", getSessionModel(database))
+		r.Get("/{id}/compaction", getSessionCompaction(database))
+		r.Post("/{id}/compaction", startSessionCompaction(database, broker, threads))
 		r.Patch("/{id}", mutateClassicSession(database, broker, registry))
 		r.Post("/{id}/fork", func(w http.ResponseWriter, r *http.Request) {
 			if _, err := database.GetSession(chi.URLParam(r, "id")); err != nil {
@@ -26,6 +35,78 @@ func Sessions(database *db.DB, broker *sse.Broker, registry *agent.Registry) fun
 			}
 			jsonError(w, "Transcript and backend-state forking are not supported", http.StatusNotImplemented)
 		})
+	}
+}
+
+type compactor interface {
+	Compact(context.Context) error
+}
+
+func getSessionCompaction(database *db.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sessionID := chi.URLParam(r, "id")
+		if _, err := database.GetSession(sessionID); err != nil {
+			sessionError(w, err)
+			return
+		}
+		token := fmt.Sprintf("compact-%d", time.Now().UnixNano())
+		if err := database.SaveCompactionToken(sessionID, token); err != nil {
+			jsonError(w, err.Error(), 500)
+			return
+		}
+		jsonResp(w, map[string]any{"available": true, "token": token, "context_window": int64(128000)})
+	}
+}
+
+func startSessionCompaction(database *db.DB, broker *sse.Broker, threads *agent.ThreadManager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sessionID := chi.URLParam(r, "id")
+		var req struct {
+			Token string `json:"token"`
+		}
+		if err := decodeJSON(r, &req); err != nil || req.Token == "" {
+			jsonError(w, "token required", http.StatusBadRequest)
+			return
+		}
+		ok, err := database.ConsumeCompactionToken(sessionID, req.Token)
+		if err != nil || !ok {
+			jsonError(w, "No compaction snapshot", http.StatusConflict)
+			return
+		}
+		threadID, err := database.LatestThreadForSession(sessionID)
+		if err != nil || threads == nil {
+			_ = database.FinishCompaction(sessionID, req.Token, "failed", "No compactable thread")
+			jsonError(w, "No compactable thread", http.StatusConflict)
+			return
+		}
+		turnID := "compaction-" + req.Token
+		broker.Broadcast(sse.Event{Type: "agent_status", Data: map[string]any{"type": "thinking", "title": "Compacting context", "turn_id": turnID, "thread_id": threadID, "session_id": sessionID}})
+		go func() {
+			err := threads.Compact(threadID, agent.TurnScope{SessionID: sessionID, TurnID: turnID, ThreadID: threadID, BackendID: "default"}, func(provider agent.Provider) error {
+				c, ok := provider.(compactor)
+				if !ok {
+					return errors.New("Backend does not support compaction")
+				}
+				return c.Compact(context.Background())
+			})
+			state, detail := "completed", "Compaction complete"
+			if err != nil {
+				if strings.Contains(strings.ToLower(err.Error()), "cancel") {
+					state, detail = "uncertain", "Compaction cancelled"
+				} else {
+					state, detail = "failed", "Compaction failed: "+err.Error()
+				}
+			}
+			_ = database.FinishCompaction(sessionID, req.Token, state, detail)
+			broker.Broadcast(sse.Event{Type: "agent_status", Data: map[string]any{"type": "done", "turn_id": turnID, "thread_id": threadID, "session_id": sessionID}})
+			data, _ := db.MarshalInteraction(db.InteractionData{Type: "agent_response", SessionID: sessionID, TurnID: turnID, ThreadID: &threadID, Content: detail})
+			if id, err := database.InsertInteraction(data); err == nil {
+				if post, err := database.GetInteraction(id); err == nil {
+					broker.Broadcast(sse.Event{Type: "agent_response", Data: post})
+				}
+			}
+		}()
+		jsonResp(w, map[string]any{"token": req.Token, "turn_id": turnID, "status": "running"})
 	}
 }
 

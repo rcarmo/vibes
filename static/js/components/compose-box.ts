@@ -33,9 +33,14 @@ type ComposeBoxProps = {
     thinkingLevel?: string | null;
     supportsThinking?: boolean;
     contextUsage?: ContextUsage | null;
+    onCompact?: () => Promise<unknown> | unknown;
+    compacting?: boolean;
+    compactionElapsed?: string;
     queuedFollowups?: QueueItem[];
-    onQueueRemove?: (rowId: string | number) => void;
+    onQueueRemove?: (rowId: string | number) => Promise<boolean> | boolean | void;
     onQueueSteer?: (rowId: string | number) => void;
+    onQueueMoveUp?: (rowId: string | number) => Promise<unknown> | unknown;
+    queueError?: string | null;
     onModelChange?: (model: string) => void;
     onModelStateChange?: (payload: ModelStatePayload) => void;
     onCommandResult?: (payload: any) => void;
@@ -67,26 +72,27 @@ function formatK(n: number | null | undefined): string {
 
 /**
  * Tiny SVG pie chart showing context window usage.
- * Green when <75%, amber 75–90%, red >90%. Tooltip shows exact numbers.
+ * Green below 75%, amber from 75%, red from 90%. The tooltip shows token counts.
  */
-function ContextPie({ usage }: { usage: ContextUsage }) {
-    const pct = Math.min(100, Math.max(0, usage.percent || 0));
+function ContextPie({ usage, onCompact, compacting, elapsed }: { usage: ContextUsage; onCompact?: () => void; compacting?: boolean; elapsed?: string }) {
+    const pct = Math.max(0, usage.percent || 0);
     const tokens = usage.tokens;
     const ctxWindow = usage.contextWindow;
     const label = tokens != null
-        ? `Context: ${formatK(tokens)} / ${formatK(ctxWindow)} tokens (${pct.toFixed(0)}%)`
-        : `Context: ${pct.toFixed(0)}%`;
+        ? `${compacting ? `Compacting context ${elapsed || '0:00'}. Context:` : 'Context. Compact context:'} ${formatK(tokens)} / ${formatK(ctxWindow)} tokens (${pct.toFixed(0)}%)`
+        : `${compacting ? `Compacting context ${elapsed || '0:00'}` : 'Context'} (${pct.toFixed(0)}%)`;
 
     const r = 8;
     const circ = 2 * Math.PI * r;
-    const filled = (pct / 100) * circ;
+    const filled = (Math.min(pct, 100) / 100) * circ;
 
-    const color = pct > 90 ? 'var(--context-red, #ef4444)'
-        : pct > 75 ? 'var(--context-amber, #f59e0b)'
+    const color = pct >= 90 ? 'var(--context-red, #ef4444)'
+        : pct >= 75 ? 'var(--context-amber, #f59e0b)'
             : 'var(--context-green, #22c55e)';
 
     return html`
-        <span class="compose-context-pie icon-btn" title=${label}>
+        <button type="button" class="compose-context-pie icon-btn" title=${label} aria-label=${label} onClick=${onCompact}>
+            ${compacting ? html`<span class="compose-context-elapsed">${elapsed}</span>` : null}
             <svg width="18" height="18" viewBox="0 0 20 20">
                 <circle cx="10" cy="10" r=${r}
                     fill="none"
@@ -100,25 +106,31 @@ function ContextPie({ usage }: { usage: ContextUsage }) {
                     stroke-linecap="round"
                     transform="rotate(-90 10 10)" />
             </svg>
-        </span>
+        </button>
     `;
 }
 
-function FollowupQueue({ items, onRemove, onSteer }: { items?: QueueItem[]; onRemove?: (rowId: string | number) => void; onSteer?: (rowId: string | number) => void }) {
+function FollowupQueue({ items, onRemove, onSteer, onMoveUp, onReturn }: { items?: QueueItem[]; onRemove?: (rowId: string | number) => void; onSteer?: (rowId: string | number) => void; onMoveUp?: (rowId: string | number) => void; onReturn?: (item: QueueItem) => void }) {
     if (!items || items.length === 0) return null;
     return html`
         <div class="compose-queue-stack" aria-label="Queued follow-ups" role="list">
-            ${items.map((item: QueueItem) => {
+            ${items.map((item: QueueItem, index) => {
                 const content = String(item.content || '').trim();
                 const preview = content.length > 140 ? `${content.slice(0, 140)}…` : content;
                 const itemLabel = preview || 'Untitled follow-up';
                 return html`
-                    <div key=${item.row_id} class="compose-queue-item" role="listitem">
+                    <div key=${item.row_id} class="compose-queue-item" role="listitem" data-testid="queue-item">
                         <div class="compose-queue-item-main">
                             <span class="compose-queue-badge">${item.mode === 'steer' ? 'Steer' : 'Queued'}</span>
                             <div class="compose-queue-text" title=${content}>${itemLabel}</div>
                         </div>
                         <div class="compose-queue-actions">
+                            ${index > 0 && html`<button
+                                type="button"
+                                class="compose-queue-btn"
+                                aria-label=${`Move up queued item: ${itemLabel}`}
+                                onClick=${() => onMoveUp?.(item.row_id)}
+                            >Move up</button>`}
                             <button
                                 type="button"
                                 class="compose-queue-btn"
@@ -126,6 +138,14 @@ function FollowupQueue({ items, onRemove, onSteer }: { items?: QueueItem[]; onRe
                                 onClick=${() => onSteer?.(item.row_id)}
                             >
                                 Steer
+                            </button>
+                            <button
+                                type="button"
+                                class="compose-queue-btn"
+                                aria-label=${`Return queued item to editor: ${itemLabel}`}
+                                onClick=${() => onReturn?.(item)}
+                            >
+                                Return to editor
                             </button>
                             <button
                                 type="button"
@@ -163,9 +183,14 @@ export function ComposeBox({
     thinkingLevel = null,
     supportsThinking = false,
     contextUsage = null,
+    onCompact,
+    compacting = false,
+    compactionElapsed = '0:00',
     queuedFollowups = [],
     onQueueRemove,
     onQueueSteer,
+    onQueueMoveUp,
+    queueError,
     onModelChange,
     onModelStateChange,
     onCommandResult,
@@ -180,6 +205,8 @@ export function ComposeBox({
     const [content, setContent] = useState('');
     const [searchText, setSearchText] = useState('');
     const [loading, setLoading] = useState(false);
+    const [uploading, setUploading] = useState(false);
+    const [uploadProgress, setUploadProgress] = useState(0);
     const [submitError, setSubmitError] = useState('');
     const [mediaFiles, setMediaFiles] = useState([] as File[]);
     const [isDragActive, setIsDragActive] = useState(false);
@@ -213,7 +240,7 @@ export function ComposeBox({
             .catch(() => {});
     }, []);
 
-    const canSend = !loading && (content.trim() || mediaFiles.length > 0 || fileRefs.length > 0 || messageRefs.length > 0);
+    const canSend = !loading && !uploading && (content.trim() || mediaFiles.length > 0 || fileRefs.length > 0 || messageRefs.length > 0);
     const canShareLocation = typeof window !== 'undefined'
         && typeof navigator !== 'undefined'
         && Boolean(navigator.geolocation)
@@ -368,6 +395,7 @@ export function ComposeBox({
 
     const handleSelectModel = async (modelLabel: any) => {
         if (!modelLabel || switchingModel) return;
+        if (modelLabel !== activeModel && contextUsage?.tokens != null && contextUsage?.contextWindow != null && contextUsage.tokens > contextUsage.contextWindow) return;
         const ok = await runModelCommand(`/model ${modelLabel}`);
         if (ok) setShowModelPopup(false);
     };
@@ -457,16 +485,23 @@ export function ComposeBox({
     const handleSubmit = async () => {
         if (!content.trim() && mediaFiles.length === 0 && fileRefs.length === 0 && messageRefs.length === 0) return;
 
+        const submittedContent = content;
+        setContent('');
         setLoading(true);
         setSubmitError('');
         try {
             const mediaIds: any[] = [];
-            for (const file of mediaFiles) {
+            if (mediaFiles.length) {
+                setUploading(true);
+                setUploadProgress(0);
+            }
+            for (const [index, file] of mediaFiles.entries()) {
                 const result = await uploadMedia(file);
                 mediaIds.push(result.id);
+                setUploadProgress(Math.round(((index + 1) / mediaFiles.length) * 100));
             }
-
-            const baseContent = content.trim();
+            setUploading(false);
+            const baseContent = submittedContent.trim();
             const fileBlock = fileRefs.length
                 ? `Files:\n${fileRefs.map((path) => `- ${path}`).join('\n')}`
                 : '';
@@ -474,7 +509,7 @@ export function ComposeBox({
                 ? `Messages:\n${messageRefs.map((id) => `- ${id}`).join('\n')}`
                 : '';
             const mediaBlock = mediaIds.length
-                ? `Images:\n${mediaIds.map((id, index) => {
+                ? `Attachments:\n${mediaIds.map((id, index) => {
                     const file = mediaFiles[index];
                     const label = file?.name || `image-${index + 1}`;
                     return `- attachment:${id} (${label})`;
@@ -505,7 +540,6 @@ export function ComposeBox({
                 historyDraftRef.current = '';
             }
 
-            setContent('');
             setMediaFiles([]);
             onClearFileRefs?.();
             onClearMessageRefs?.();
@@ -514,9 +548,12 @@ export function ComposeBox({
             }
         } catch (error) {
             console.error('Failed to post:', error);
-            setSubmitError(error?.message || 'Failed to send message.');
+            const message = error?.message || 'Failed to send message.';
+            setSubmitError(message);
+            setContent((current) => current && current !== submittedContent ? `${submittedContent}\n\n${current}` : submittedContent);
         } finally {
             setLoading(false);
+            setUploading(false);
         }
     };
 
@@ -611,7 +648,7 @@ export function ComposeBox({
     };
 
     const addMediaFiles = (files: any) => {
-        const list = Array.from(files || []).filter((file: any) => file && file.type && file.type.startsWith('image/'));
+        const list = Array.from(files || []).filter(Boolean) as File[];
         if (!list.length) return;
         setSubmitError('');
         setMediaFiles((current: any) => [...current, ...list]);
@@ -775,8 +812,9 @@ export function ComposeBox({
     return html`
         <div class="compose-box">
             ${submitError && html`
-                <div class="compose-submit-error" role="status" aria-live="polite">${submitError}</div>
+                <div class="compose-submit-error" role="alert" aria-live="assertive">${submitError}</div>
             `}
+            ${uploading && html`<div role="status" aria-live="polite">${mediaFiles[mediaFiles.length - 1]?.name}<progress max="100" value=${uploadProgress}></progress></div>`}
             <div
                 class=${`compose-input-wrapper${isDragActive ? ' drag-active' : ''}`}
                 onDragEnter=${handleDragEnter}
@@ -786,10 +824,26 @@ export function ComposeBox({
             >
                 <div class="compose-input-main">
                     ${!searchMode && html`
+                        ${queueError && html`<div role="alert" class="compose-submit-error">${queueError}</div>`}
                         <${FollowupQueue}
                             items=${queuedFollowups}
                             onRemove=${onQueueRemove}
                             onSteer=${onQueueSteer}
+                            onMoveUp=${onQueueMoveUp}
+                            onReturn=${async (item: QueueItem) => {
+                                const removed = await onQueueRemove?.(item.row_id);
+                                if (removed === false) return;
+                                setContent(String(item.content || ''));
+                                setSubmitError('');
+                                setMediaFiles([]);
+                                onClearFileRefs?.();
+                                onClearMessageRefs?.();
+                                requestAnimationFrame(() => {
+                                    const input = textareaRef.current;
+                                    input?.focus();
+                                    input?.setSelectionRange?.(input.value.length, input.value.length);
+                                });
+                            }}
                         />
                     `}
                     ${(fileRefs.length > 0 || mediaFiles.length > 0 || messageRefs.length > 0) && html`
@@ -891,7 +945,7 @@ export function ComposeBox({
                         onPaste=${handlePaste}
                         onFocus=${onFocus}
                         onClick=${onFocus}
-                        disabled=${loading}
+                        disabled=${uploading}
                         rows="1"
                     />
                     ${showSlash && slashMatches.length > 0 && html`
@@ -944,7 +998,7 @@ export function ComposeBox({
                                 </button>
                             `}
                             ${contextUsage && contextUsage.percent != null && html`
-                                <${ContextPie} usage=${contextUsage} />
+                                <${ContextPie} usage=${contextUsage} onCompact=${onCompact} compacting=${compacting} elapsed=${compactionElapsed} />
                             `}
                         </div>
                     `}
@@ -968,6 +1022,7 @@ export function ComposeBox({
                                         onClick=${() => { void handleSelectModel(modelLabel); }}
                                         onMouseEnter=${() => setModelPopupIndex(index)}
                                         disabled=${switchingModel}
+                                        aria-disabled=${modelLabel !== activeModel && contextUsage?.tokens != null && contextUsage?.contextWindow != null && contextUsage.tokens > contextUsage.contextWindow ? 'true' : undefined}
                                     >
                                         ${modelLabel}
                                     </button>
@@ -1061,13 +1116,14 @@ export function ComposeBox({
                     ${!searchMode && html`
                         <label class="icon-btn" title="Attach image">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                            <input type="file" accept="image/*" multiple hidden onChange=${handleFileChange} />
+                            <input type="file" accept="*/*" multiple hidden onChange=${handleFileChange} />
                         </label>
                         <button
                             class="icon-btn send-btn"
                             data-testid="send-button"
                             onClick=${handleSubmit}
                             disabled=${!canSend}
+                            aria-label=${uploading ? 'Uploading' : loading ? 'Sending' : 'Send (Ctrl+Enter)'}
                             title="Send (Ctrl+Enter)"
                         >
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>

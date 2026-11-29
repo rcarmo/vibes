@@ -109,13 +109,15 @@ func (db *DB) GetThread(threadID int64) ([]Interaction, error) {
 
 // SearchInteractions performs a full-text search.
 func (db *DB) SearchInteractions(query string, limit, offset int) ([]Interaction, error) {
+	pattern := strings.TrimSpace(query)
+	pattern = `"` + strings.ReplaceAll(pattern, `"`, `""`) + `"`
 	rows, err := db.Query(
 		`SELECT i.id, i.timestamp, i.data, i.type, i.thread_id, i.agent_id
 		 FROM interactions i
 		 JOIN interactions_fts f ON f.rowid = i.id
 		 WHERE interactions_fts MATCH ?
 		 ORDER BY rank LIMIT ? OFFSET ?`,
-		query, limit, offset)
+		pattern, limit, offset)
 	if err != nil {
 		return nil, err
 	}

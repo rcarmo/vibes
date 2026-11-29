@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -29,6 +30,9 @@ type SlashCommandEnv struct {
 	Registry  *agent.Registry
 	DB        *db.DB
 	BackendID string
+	SessionID string
+	Isolated  bool
+	Context   context.Context
 }
 
 // SlashCommandResult describes the outcome of a locally handled command.
@@ -117,9 +121,37 @@ func HandleSlashCommand(msg string, env SlashCommandEnv) (*SlashCommandResult, b
 			return result, true
 		}
 		if arg == "" {
-			result.Message = "Current model: `" + p.Status().Model + "`"
-			result.ModelLabel = p.Status().Model
+			model := p.Status().Model
+			if env.DB != nil && env.SessionID != "" {
+				if saved, err := env.DB.SessionModel(env.SessionID, p.ID()); err == nil && saved != "" {
+					model = saved
+				}
+			}
+			result.Message = "Current model: `" + model + "`"
+			result.ModelLabel = model
 			return result, true
+		}
+		// Validate a thread-owned Pi model without changing the shared catalog process.
+		if env.Isolated && p.ID() == "pi" {
+			if catalog, ok := p.(interface {
+				AvailableModels(context.Context) ([]string, error)
+			}); ok {
+				ctx, cancel := context.WithTimeout(env.Context, 5*time.Second)
+				models, err := catalog.AvailableModels(ctx)
+				cancel()
+				if err != nil {
+					result.Message = "Failed to list models: " + err.Error()
+					return result, true
+				}
+				for _, model := range models {
+					if model == arg {
+						result.Message, result.ModelLabel = "Model set to `"+arg+"`", arg
+						return result, true
+					}
+				}
+				result.Message = "Unknown model: " + arg
+				return result, true
+			}
 		}
 		type modelSetter interface {
 			SetModel(provider, modelID string) error

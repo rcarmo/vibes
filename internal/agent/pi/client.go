@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/rcarmo/vibes/internal/agent"
 )
@@ -51,8 +52,9 @@ type Provider struct {
 	draftMu   sync.Mutex
 	draftText strings.Builder
 
-	turnMu   sync.Mutex
-	turnDone chan error
+	turnMu        sync.Mutex
+	turnDone      chan error
+	turnCancelled bool
 
 	pendingMu sync.Mutex
 	pending   map[string]chan map[string]interface{}
@@ -96,7 +98,11 @@ func (p *Provider) requestID() string {
 func (p *Provider) completeTurn(err error) {
 	p.turnMu.Lock()
 	done := p.turnDone
+	if err == nil && p.turnCancelled {
+		err = agent.ErrCancelled
+	}
 	p.turnDone = nil
+	p.turnCancelled = false
 	p.turnMu.Unlock()
 	if done == nil {
 		return
@@ -120,7 +126,7 @@ func (p *Provider) Initialize(ctx context.Context) error {
 		"args", strings.Join(args, " "),
 	)
 
-	cmd := exec.CommandContext(ctx, p.cfg.Command, args...)
+	cmd := exec.Command(p.cfg.Command, args...)
 	cmd.Env = append(os.Environ(), "VIBES_PI_TOOLS_URL="+os.Getenv("VIBES_PI_TOOLS_URL"))
 	if p.cfg.WorkDir != "" {
 		cmd.Dir = p.cfg.WorkDir
@@ -153,10 +159,18 @@ func (p *Provider) Initialize(ctx context.Context) error {
 	go p.readStderr(stderr)
 
 	p.setStatus(agent.ProviderStatus{State: "idle", Model: "pi"})
-	// Ask Pi for its current state so the UI can show the real active model
-	// as soon as Pi reports it. Failure is non-fatal; later state/model events
-	// still update provider status.
-	_ = p.send(map[string]string{"id": p.requestID(), "type": "get_state"})
+	ready, err := p.request(ctx, map[string]interface{}{"type": "get_state"})
+	if err != nil {
+		_ = p.Shutdown(context.Background())
+		return fmt.Errorf("pi readiness: %w", err)
+	}
+	if success, ok := ready["success"].(bool); ok && !success {
+		_ = p.Shutdown(context.Background())
+		return fmt.Errorf("pi readiness failed: %v", ready["error"])
+	}
+	if data, ok := ready["data"]; ok {
+		p.updateStatusFromState(data)
+	}
 	slog.Info("Pi RPC agent started", "pid", cmd.Process.Pid)
 	return nil
 }
@@ -217,11 +231,18 @@ func (p *Provider) Prompt(ctx context.Context, message string, threadID int64) e
 
 // Cancel aborts the current Pi request.
 func (p *Provider) Cancel() error {
-	err := p.send(map[string]string{"id": p.requestID(), "type": "abort"})
-	p.updateStatus(func(s *agent.ProviderStatus) { s.State = "idle" })
-	p.events <- agent.Event{Type: "status", Data: map[string]string{"type": "cancelled"}}
-	p.completeTurn(agent.ErrCancelled)
-	return err
+	// Keep the turn leased until Pi reports agent_end. Mark cancellation before
+	// sending abort so a fast agent_end cannot be mistaken for a normal reply.
+	p.turnMu.Lock()
+	defer p.turnMu.Unlock()
+	if p.turnDone == nil || p.turnCancelled {
+		return nil
+	}
+	if err := p.send(map[string]string{"id": p.requestID(), "type": "abort"}); err != nil {
+		return err
+	}
+	p.turnCancelled = true
+	return nil
 }
 
 // Shutdown stops the Pi subprocess.
@@ -334,6 +355,9 @@ func (p *Provider) routeEvent(event map[string]interface{}) {
 	switch eventType {
 	case "response":
 		p.routeResponse(event)
+		if command, _ := event["command"].(string); command == "compact" {
+			return
+		}
 
 	case "agent_start":
 		p.updateStatus(func(s *agent.ProviderStatus) { s.State = "busy" })
@@ -350,6 +374,28 @@ func (p *Provider) routeEvent(event map[string]interface{}) {
 
 	case "message_start", "message_update", "message_end":
 		p.routeMessageEvent(event)
+
+	case "compaction_start":
+		p.events <- agent.Event{Type: "status", Data: map[string]any{"type": "thinking", "title": "Compacting context"}}
+
+	case "compaction_end":
+		data := map[string]any{"type": "done", "title": "Compaction complete"}
+		if aborted, _ := event["aborted"].(bool); aborted {
+			data["type"], data["title"] = "cancelled", "Compaction cancelled"
+		}
+		if result, ok := event["result"].(map[string]interface{}); ok {
+			if tokens, ok := numberAsFloat64(result["estimatedTokensAfter"]); ok {
+				p.updateStatus(func(s *agent.ProviderStatus) {
+					s.ContextTokens = int64(tokens)
+					if s.ContextWindow > 0 {
+						s.ContextPct = tokens / float64(s.ContextWindow)
+					}
+				})
+				status := p.Status()
+				data["context_pct"], data["context_tokens"], data["context_window"] = status.ContextPct, status.ContextTokens, status.ContextWindow
+			}
+		}
+		p.events <- agent.Event{Type: "status", Data: data}
 
 	case "tool_call", "tool_result",
 		"tool_execution_start", "tool_execution_update", "tool_execution_end",
@@ -373,6 +419,13 @@ func (p *Provider) routeEvent(event map[string]interface{}) {
 
 func (p *Provider) routeMessageEvent(event map[string]interface{}) {
 	outerType, _ := event["type"].(string)
+	if outerType == "message_end" {
+		if message, ok := event["message"].(map[string]interface{}); ok {
+			if usage, ok := message["usage"].(map[string]interface{}); ok {
+				p.recordContextUsage(usage)
+			}
+		}
+	}
 	payload, _ := event["assistantMessageEvent"].(map[string]interface{})
 	if payload == nil {
 		payload, _ = event["message"].(map[string]interface{})
@@ -472,7 +525,7 @@ func responseID(value interface{}) string {
 }
 
 func (p *Provider) routeResponse(event map[string]interface{}) {
-	p.notifyPendingResponse(event)
+	defer p.notifyPendingResponse(event)
 	if success, ok := event["success"].(bool); ok && !success {
 		p.updateStatus(func(s *agent.ProviderStatus) { s.State = "error" })
 		err := fmt.Errorf("pi command failed: %v", event["error"])
@@ -486,7 +539,7 @@ func (p *Provider) routeResponse(event map[string]interface{}) {
 	case "set_model":
 		model := modelLabelFromState(event["data"])
 		if model != "" {
-			p.updateStatus(func(s *agent.ProviderStatus) { s.Model = model })
+			p.updateStatusFromState(event["data"])
 			event["model"] = model
 		}
 	case "set_thinking_level":
@@ -518,10 +571,23 @@ func (p *Provider) updateStatusFromState(data interface{}) {
 	}
 	p.updateStatus(func(s *agent.ProviderStatus) {
 		if label := modelLabelFromState(state); label != "" {
+			if label != s.Model {
+				s.ContextTokens, s.ContextWindow, s.ContextPct = 0, 0, 0
+			}
 			s.Model = label
+			model := state
+			if nested, ok := state["model"].(map[string]interface{}); ok {
+				model = nested
+			}
+			if window, ok := numberAsFloat64(model["contextWindow"]); ok && window >= 1 && window < 1<<53 {
+				s.ContextWindow = int64(window)
+			}
 		}
 		if pct, ok := numericContextPct(state); ok {
 			s.ContextPct = pct
+			if s.ContextWindow > 0 {
+				s.ContextTokens = int64(pct * float64(s.ContextWindow))
+			}
 		}
 	})
 }
@@ -606,6 +672,49 @@ func (p *Provider) CollectedDraft() string {
 	return p.draftText.String()
 }
 
+func (p *Provider) recordContextUsage(usage map[string]interface{}) {
+	used, ok := numberAsFloat64(usage["input"])
+	if !ok {
+		used, ok = numberAsFloat64(usage["prompt_tokens"])
+	}
+	if !ok {
+		used, ok = numberAsFloat64(usage["tokens"])
+	}
+	if !ok || !(used >= 0 && used < 1<<53) {
+		return
+	}
+	var snapshot agent.ProviderStatus
+	p.updateStatus(func(s *agent.ProviderStatus) {
+		if s.ContextWindow > 0 {
+			s.ContextTokens = int64(used)
+			s.ContextPct = used / float64(s.ContextWindow)
+		}
+		snapshot = *s
+	})
+	if snapshot.ContextWindow > 0 {
+		p.events <- agent.Event{Type: "session_update", Data: map[string]any{
+			"context_pct": snapshot.ContextPct, "context_tokens": snapshot.ContextTokens, "context_window": snapshot.ContextWindow,
+		}}
+	}
+}
+
+func numberAsFloat64(value interface{}) (float64, bool) {
+	switch n := value.(type) {
+	case float64:
+		return n, true
+	case float32:
+		return float64(n), true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case json.Number:
+		v, err := n.Float64()
+		return v, err == nil
+	}
+	return 0, false
+}
+
 func numericContextPct(state map[string]interface{}) (float64, bool) {
 	for _, key := range []string{"contextPct", "contextPercent", "contextPercentage"} {
 		if value, ok := state[key].(float64); ok {
@@ -616,6 +725,11 @@ func numericContextPct(state map[string]interface{}) (float64, bool) {
 		}
 	}
 	if context, ok := state["context"].(map[string]interface{}); ok {
+		if used, okUsed := numberAsFloat64(context["used"]); okUsed {
+			if total, okTotal := numberAsFloat64(context["total"]); okTotal && total > 0 {
+				return used / total, true
+			}
+		}
 		for _, key := range []string{"pct", "percent", "percentage", "usage"} {
 			if value, ok := context[key].(float64); ok {
 				if value > 1 {
@@ -660,13 +774,24 @@ func (p *Provider) AvailableModels(ctx context.Context) ([]string, error) {
 }
 
 // SetModel changes the model live.
+func (p *Provider) Compact(ctx context.Context) error {
+	_, err := p.request(ctx, map[string]interface{}{"type": "compact"})
+	return err
+}
+
+func (p *Provider) AbortCompaction() error {
+	return p.send(map[string]interface{}{"id": p.requestID(), "type": "abort"})
+}
+
 func (p *Provider) SetModel(provider, modelID string) error {
-	return p.send(map[string]interface{}{
-		"id":       p.requestID(),
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, err := p.request(ctx, map[string]interface{}{
 		"type":     "set_model",
 		"provider": provider,
 		"modelId":  modelID,
 	})
+	return err
 }
 
 // SetThinkingLevel changes the thinking level live.

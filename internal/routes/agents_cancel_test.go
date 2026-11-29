@@ -18,7 +18,7 @@ func TestCancelAgentTurnCallsProviderCancel(t *testing.T) {
 	registry.RegisterWithDescriptor("pi", stub, agent.ProviderDescriptor{ID: "pi", Label: "Pi", Available: true})
 
 	r := chi.NewRouter()
-	r.Post("/agent/{id}/cancel", cancelAgentTurn(registry, nil, sse.NewBroker()))
+	r.Post("/agent/{id}/cancel", cancelAgentTurn(registry, nil, nil, sse.NewBroker()))
 
 	req := httptest.NewRequest(http.MethodPost, "/agent/pi/cancel", nil)
 	rr := httptest.NewRecorder()
@@ -48,7 +48,7 @@ func TestCancelAgentTurnUsesThreadManagedProvider(t *testing.T) {
 	registry := agent.NewRegistry()
 	registry.RegisterWithDescriptor("codex", stub, agent.ProviderDescriptor{ID: "codex", Available: true, Transport: "acp"})
 	router := chi.NewRouter()
-	router.Post("/agent/{id}/cancel", cancelAgentTurn(registry, manager, sse.NewBroker()))
+	router.Post("/agent/{id}/cancel", cancelAgentTurn(registry, manager, nil, sse.NewBroker()))
 	body := bytes.NewBufferString(`{"thread_id":44}`)
 	req := httptest.NewRequest(http.MethodPost, "/agent/codex/cancel", body)
 	rr := httptest.NewRecorder()

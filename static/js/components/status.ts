@@ -164,11 +164,7 @@ export function AgentStatus({
     };
     useEffect(() => {
         setExpandedPanels(new Set());
-        if (onPanelExpandedChange) {
-            onPanelExpandedChange('draft', false, turnId);
-            onPanelExpandedChange('thought', false, turnId);
-        }
-    }, [turnId, onPanelExpandedChange]);
+    }, [turnId]);
 
     if (!status && !hasDraft && !hasPlan && !hasThought && !pendingRequest) return null;
 

@@ -789,7 +789,8 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
             }
             lastSigRef.current = '';
             const data = await getWorkspaceTree('', 2, showHiddenRef.current);
-            setTree((prev: any) => data.root || prev);
+            lastSigRef.current = treeSignature(data.root, expandedRef.current, showHiddenRef.current);
+            setTree(data.root || null);
             setInitialLoad(false);
         } catch (err) {
             setError(err?.message || 'Failed to upload file');
@@ -877,7 +878,8 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
             }
             lastSigRef.current = '';
             const data = await getWorkspaceTree('', 2, showHiddenRef.current);
-            setTree((prev: any) => data.root || prev);
+            lastSigRef.current = treeSignature(data.root, expandedRef.current, showHiddenRef.current);
+            setTree(data.root || null);
             setInitialLoad(false);
         } catch (err) {
             setError(err?.message || 'Failed to upload file');
@@ -1035,6 +1037,9 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                                         <span class="workspace-count">${Array.isArray(node.children) && node.children.length > 0 ? node.children.length : (node.child_count ?? 0)}</span>
                                     `}
                                     ${isDir && html`
+                                        <button class="workspace-folder-hint" type="button" title=${`Add folder hint for ${node.path}`} aria-label=${`Add folder hint for ${node.path}`} onClick=${(e: any) => { e.stopPropagation(); onFileSelect?.(node.path || '.', node); }}>
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                                        </button>
                                         <button class="workspace-folder-upload" data-upload-target=${node.path}
                                             onClick=${handleFolderUploadClick} title="Upload files to this folder"
                                             disabled=${uploading} aria-label="Upload files to this folder">

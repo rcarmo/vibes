@@ -50,7 +50,7 @@ export function SessionPicker({ sessionId }: Props) {
     }, [open, load]);
 
     const filtered = sessions.filter((session) => {
-        const value = `${session.title || session.name || session.id}`.toLocaleLowerCase();
+        const value = `${session.id} ${session.title || ''} ${session.name || ''}`.toLocaleLowerCase();
         return !query || value.includes(query.toLocaleLowerCase());
     });
     const ordered = [...filtered].sort((a, b) => {
@@ -82,9 +82,9 @@ export function SessionPicker({ sessionId }: Props) {
     const navigate = useCallback(async (session: Session) => {
         if (busy) return;
         if (session.archived && !(await mutate(session, 'restore'))) return;
-        const url = new URL(window.location.href);
-        url.searchParams.set('session', session.id);
-        window.location.assign(url.toString());
+        window.dispatchEvent(new CustomEvent('vibes:session-navigating', { detail: { session } }));
+        setOpen(false);
+        return;
     }, [busy, mutate]);
 
     const archiveCurrent = async () => {
@@ -176,7 +176,7 @@ export function SessionPicker({ sessionId }: Props) {
                     tabindex=${index === highlight ? 0 : -1}
                     class="session-picker-entry ${index === highlight ? 'picker-highlight' : ''} ${session.archived ? 'archived' : ''}"
                     onMouseEnter=${() => setHighlight(index)} onClick=${() => void navigate(session)}
-                    aria-label=${`${session.title || session.name || session.id}${session.id === sessionId ? ' current' : ''}${session.archived ? ' archived' : ''}`}>
+                    aria-label=${`${session.id} ${session.title || session.name || ''}${session.id === sessionId ? ' current' : ''}${session.archived ? ' archived' : ''}`}>
                     <span class="session-picker-title">${session.title || session.name || session.id}${session.archived ? ' · archived' : ''}</span>
                     ${!session.archived && html`<button aria-label=${`${session.pinned ? 'Unpin' : 'Pin'} ${session.title || session.name || session.id}`}
                         disabled=${busy} onClick=${(event: MouseEvent) => { event.stopPropagation(); void mutate(session, 'pin'); }}>${session.pinned ? 'Unpin' : 'Pin'}</button>`}

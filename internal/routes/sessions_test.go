@@ -73,6 +73,46 @@ func TestSessionHTTPCompatibility(t *testing.T) {
 	}
 }
 
+func TestSessionCompactionSnapshotAndReplay(t *testing.T) {
+	router, database := sessionRouter(t)
+	defer database.Close()
+	created := callSession(t, router, "POST", "/api/sessions", map[string]any{"title": "Compact", "agent_id": "web"})
+	var payload struct {
+		Session struct {
+			ID string `json:"id"`
+		} `json:"session"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/sessions/" + payload.Session.ID + "/compaction"
+	first := callSession(t, router, "GET", path, nil)
+	if first.Code != http.StatusOK {
+		t.Fatalf("snapshot=%d %s", first.Code, first.Body.String())
+	}
+	var snapshot struct {
+		Token     string `json:"token"`
+		Available bool   `json:"available"`
+	}
+	if err := json.Unmarshal(first.Body.Bytes(), &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if !snapshot.Available || snapshot.Token == "" {
+		t.Fatalf("snapshot=%s", first.Body.String())
+	}
+	started := callSession(t, router, "POST", path, map[string]any{"token": snapshot.Token})
+	if started.Code != http.StatusConflict {
+		t.Fatalf("no thread start=%d %s", started.Code, started.Body.String())
+	}
+	replay := callSession(t, router, "POST", path, map[string]any{"token": snapshot.Token})
+	if replay.Code != http.StatusConflict {
+		t.Fatalf("replay=%d %s", replay.Code, replay.Body.String())
+	}
+	if body := replay.Body.String(); !bytes.Contains([]byte(body), []byte("No compaction snapshot")) {
+		t.Fatalf("replay body=%s", body)
+	}
+}
+
 func TestSessionHTTPRejectsUnsupportedShapes(t *testing.T) {
 	router, database := sessionRouter(t)
 	defer database.Close()

@@ -253,7 +253,12 @@ func TestCancelCompletesPrompt(t *testing.T) {
 	if err := p.Cancel(); err != nil {
 		t.Fatalf("Cancel returned error: %v", err)
 	}
-	<-p.events
+	select {
+	case err := <-done:
+		t.Fatalf("Prompt returned before agent_end: %v", err)
+	default:
+	}
+	p.routeEvent(map[string]interface{}{"type": "agent_end"})
 
 	select {
 	case err := <-done:

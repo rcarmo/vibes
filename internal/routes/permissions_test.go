@@ -48,11 +48,25 @@ func TestFollowUpQueue(t *testing.T) {
 		t.Error("Remove returned true for already-popped item")
 	}
 
+	// Session-scoped reorder and removal keep other chats intact.
+	scopedA := q.add(QueueItem{Content: "a", Mode: "queue", SessionID: "s1", ThreadID: 2})
+	scopedB := q.add(QueueItem{Content: "b", Mode: "queue", SessionID: "s1", ThreadID: 2})
+	q.add(QueueItem{Content: "other", Mode: "queue", SessionID: "s2", ThreadID: 2})
+	if !q.moveUp(scopedB.RowID, "s1") || q.listFor("s1")[0].RowID != scopedB.RowID {
+		t.Fatal("session reorder did not move the matching item")
+	}
+	if _, ok := q.removeFor(scopedA.RowID, "s2"); ok {
+		t.Fatal("queue removal crossed session scope")
+	}
+	if got := q.listFor("s2"); len(got) != 1 || got[0].Content != "other" {
+		t.Fatalf("other session queue changed: %#v", got)
+	}
+
 	// Promote to steer
 	q.Add("steer-me", "queue")
 	items = q.List()
 	lastID := items[len(items)-1].RowID
-	if !q.PromoteToSteer(lastID) {
+	if _, ok := q.PromoteToSteer(lastID); !ok {
 		t.Error("PromoteToSteer returned false")
 	}
 	items = q.List()

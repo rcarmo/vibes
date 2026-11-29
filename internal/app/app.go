@@ -108,7 +108,7 @@ func New(cfg *config.Config) (*App, error) {
 	}
 	mcpServers = appendVibesMCPServer(mcpServers, cfg)
 	os.Setenv("VIBES_PI_TOOLS_URL", fmt.Sprintf("http://127.0.0.1:%d", cfg.Port))
-	registerPiBackend(agentRegistry, cfg, workspaceDir())
+	registerPiBackend(agentRegistry, threadAgents, cfg, workspaceDir())
 	registerACPBackend(agentRegistry, threadAgents, "copilot", "GitHub Copilot", cfg.CopilotAgent, cfg.CopilotEnabled, workspaceDir(), agentEnv, cfg.ACPDebug, mcpServers, cfg.ACPFSReadTextEnabled, cfg.ACPFSReadTextMaxBytes, cfg.ACPFSWriteTextEnabled, cfg.ACPFSWriteRoot, cfg.ACPFSWriteTextMaxBytes, cfg.ACPFSWriteAllowOverwrite)
 	registerACPBackend(agentRegistry, threadAgents, "codex", "Codex", cfg.CodexAgent, cfg.CodexEnabled, workspaceDir(), agentEnv, cfg.ACPDebug, mcpServers, cfg.ACPFSReadTextEnabled, cfg.ACPFSReadTextMaxBytes, cfg.ACPFSWriteTextEnabled, cfg.ACPFSWriteRoot, cfg.ACPFSWriteTextMaxBytes, cfg.ACPFSWriteAllowOverwrite)
 	if cfg.DefaultAgent != "" {
@@ -158,7 +158,7 @@ func New(cfg *config.Config) (*App, error) {
 	r.Route("/media", routes.Media(database))
 	r.Route("/workspace", routes.Workspace(workspaceDir(), database))
 	r.Route("/agent", routes.Agents(agentRegistry, threadAgents, database, broker))
-	r.Route("/api/sessions", routes.Sessions(database, broker, agentRegistry))
+	r.Route("/api/sessions", routes.Sessions(database, broker, agentRegistry, threadAgents))
 	r.Post("/agent/open-file", routes.OpenFileHandler(broker))
 
 	// Custom action endpoints (fixes #3)
@@ -198,18 +198,24 @@ func New(cfg *config.Config) (*App, error) {
 		json.NewEncoder(w).Encode(preview)
 	})
 	r.Get("/agent/context", func(w http.ResponseWriter, r *http.Request) {
-		p, err := agentRegistry.Get("default")
-		if err != nil {
-			jsonResp := func(w http.ResponseWriter, v interface{}) {
-				w.Header().Set("Content-Type", "application/json")
-				json.NewEncoder(w).Encode(v)
-			}
-			jsonResp(w, map[string]interface{}{"used": 0, "total": 0, "pct": 0})
-			return
+		sessionID := r.URL.Query().Get("session_id")
+		if sessionID == "" {
+			sessionID = "default"
 		}
-		s := p.Status()
+		var status agent.ProviderStatus
+		if p, err := agentRegistry.Get("pi"); err == nil {
+			if threadAgents.IsIsolated(p.ID()) {
+				for _, thread := range threadAgents.Snapshot() {
+					if thread.SessionID == sessionID && thread.BackendID == p.ID() && thread.ThreadID > 0 && (status.ThreadID == 0 || thread.ThreadID > status.ThreadID) {
+						status = thread
+					}
+				}
+			} else if sessionID == "default" {
+				status = p.Status()
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{"used": 0, "total": 1000000, "pct": s.ContextPct})
+		json.NewEncoder(w).Encode(map[string]interface{}{"used": status.ContextTokens, "total": status.ContextWindow, "pct": status.ContextPct})
 	})
 	r.Get("/agents", func(w http.ResponseWriter, r *http.Request) {
 		// Alias for /agent/ list plus persisted user profile metadata.
@@ -360,10 +366,14 @@ func (app *App) initializeAgents(ctx context.Context) error {
 			slog.Warn("agent not found in registry", "id", id, "error", err)
 			continue
 		}
-		if app.ThreadAgents.IsIsolated(id) {
+		// Isolated backends may have a separate control provider for model discovery.
+		if app.ThreadAgents.IsIsolated(id) && id != "pi" {
 			continue
 		}
-		if err := p.Initialize(ctx); err != nil {
+		initCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		err = p.Initialize(initCtx)
+		cancel()
+		if err != nil {
 			// Log but don't fail - server should start even if agent init fails.
 			// This allows API/UI tests to run in CI without a working agent.
 			app.Agents.MarkProviderError(id, "initialization_failed", err.Error())
@@ -428,19 +438,20 @@ func (app *App) forwardAgentEvents(ctx context.Context) {
 		}
 	}()
 	for _, id := range app.Agents.List() {
-		if app.ThreadAgents.IsIsolated(id) {
-			continue
-		}
 		p, err := app.Agents.Get(id)
 		if err != nil {
 			continue
 		}
+		controlOnly := app.ThreadAgents.IsIsolated(id)
 		go func(provider agent.Provider) {
 			for {
 				select {
 				case event, ok := <-provider.Events():
 					if !ok {
 						return
+					}
+					if controlOnly {
+						continue // Registry metadata must not overwrite session UI state.
 					}
 					app.SSE.Broadcast(sse.Event{
 						Type: "agent_" + event.Type,
@@ -659,7 +670,7 @@ func registerACPBackend(registry *agent.Registry, threadAgents *agent.ThreadMana
 	registry.RegisterWithDescriptor(id, makeProvider(), descriptor)
 }
 
-func registerPiBackend(registry *agent.Registry, cfg *config.Config, workDir string) {
+func registerPiBackend(registry *agent.Registry, threadAgents *agent.ThreadManager, cfg *config.Config, workDir string) {
 	piCmd := cfg.PiAgent
 	if piCmd == "" {
 		piCmd = "pi"
@@ -691,8 +702,11 @@ func registerPiBackend(registry *agent.Registry, cfg *config.Config, workDir str
 		return
 	}
 	parts := splitCommand(piCmd)
-	provider := pi.New(pi.Config{Command: parts[0], Args: parts[1:], WorkDir: workDir})
-	registry.RegisterWithDescriptor("pi", provider, descriptor)
+	makeProvider := func() agent.Provider {
+		return pi.New(pi.Config{Command: parts[0], Args: parts[1:], WorkDir: workDir})
+	}
+	threadAgents.Register("pi", func(context.Context) (agent.Provider, error) { return makeProvider(), nil })
+	registry.RegisterWithDescriptor("pi", makeProvider(), descriptor)
 }
 
 // splitCommand splits a command string by spaces (simple, no quotes).

@@ -126,10 +126,10 @@ export async function sendAgentMessage(
 /**
  * Cancel the current turn for an agent/backend.
  */
-export async function cancelAgentTurn(agentId: string, threadId: string | number | null = null): Promise<any> {
+export async function cancelAgentTurn(agentId: string, threadId: string | number | null = null, sessionId = 'default', turnId: string | null = null): Promise<any> {
     return request(`/agent/${encodeURIComponent(agentId)}/cancel`, {
         method: 'POST',
-        body: JSON.stringify(threadId == null ? {} : { thread_id: Number(threadId) }),
+        body: JSON.stringify({ ...(threadId == null ? {} : { thread_id: Number(threadId) }), session_id: sessionId, turn_id: turnId }),
     });
 }
 
@@ -144,36 +144,54 @@ export async function getAgents(): Promise<any> {
 /**
  * Get context window usage (tokens, contextWindow, percent).
  */
-export async function getAgentContext(): Promise<any> {
-    return request('/agent/context');
+export async function getAgentContext(sessionId = 'default'): Promise<any> {
+    return request(`/agent/context?session_id=${encodeURIComponent(sessionId)}`);
 }
 
 /**
  * Get current agent busy state and active turns (for polling on SSE reconnect).
  */
-export async function getAgentStatus(): Promise<any> {
-    return request('/agent/status');
+export async function getSessionCompaction(sessionId: string): Promise<any> {
+    return request(`/api/sessions/${encodeURIComponent(sessionId)}/compaction`);
 }
 
-export async function getAgentQueue(agentId: string | null = null, threadId: string | number | null = null): Promise<any> {
-    const params = new URLSearchParams();
+export async function compactSession(sessionId: string, token: string): Promise<any> {
+    return request(`/api/sessions/${encodeURIComponent(sessionId)}/compaction`, {
+        method: 'POST',
+        body: JSON.stringify({ token }),
+    });
+}
+
+export async function getAgentStatus(sessionId = 'default'): Promise<any> {
+    return request(`/agent/status?session_id=${encodeURIComponent(sessionId)}`);
+}
+
+export async function getAgentQueue(sessionId = 'default', agentId: string | null = null, threadId: string | number | null = null): Promise<any> {
+    const params = new URLSearchParams({ session_id: sessionId });
     if (agentId) params.set('agent_id', agentId);
     if (threadId != null) params.set('thread_id', String(threadId));
     const query = params.toString();
     return request(query ? `/agent/queue?${query}` : '/agent/queue');
 }
 
-export async function removeAgentQueueItem(rowId: string | number): Promise<any> {
+export async function removeAgentQueueItem(rowId: string | number, sessionId = 'default'): Promise<any> {
     return request('/agent/queue-remove', {
         method: 'POST',
-        body: JSON.stringify({ row_id: rowId }),
+        body: JSON.stringify({ row_id: rowId, session_id: sessionId }),
     });
 }
 
-export async function steerAgentQueueItem(rowId: string | number): Promise<any> {
+export async function steerAgentQueueItem(rowId: string | number, sessionId = 'default'): Promise<any> {
     return request('/agent/queue-steer', {
         method: 'POST',
-        body: JSON.stringify({ row_id: rowId }),
+        body: JSON.stringify({ row_id: rowId, session_id: sessionId }),
+    });
+}
+
+export async function moveAgentQueueItemUp(rowId: string | number, sessionId: string): Promise<any> {
+    return request('/agent/queue-move-up', {
+        method: 'POST',
+        body: JSON.stringify({ row_id: rowId, session_id: sessionId }),
     });
 }
 
@@ -324,7 +342,8 @@ export interface UploadWorkspaceOptions {
  */
 export async function uploadWorkspaceFile(file: Blob, targetPath = '', options: UploadWorkspaceOptions = {}): Promise<any> {
     const formData = new FormData();
-    formData.append('file', file);
+    const upload = file instanceof File && file.name ? file : new File([file], (file as any)?.name || 'upload', { type: file.type });
+    formData.append('file', upload);
     const params = new URLSearchParams();
     if (targetPath) params.set('path', targetPath);
     if (options.overwrite) params.set('overwrite', '1');
@@ -506,6 +525,7 @@ export class SSEClient {
             'agent_followup_queued',
             'agent_followup_consumed',
             'agent_followup_removed',
+    'agent_followups_reordered',
             'model_changed',
             'agents_changed',
             'workspace_update',

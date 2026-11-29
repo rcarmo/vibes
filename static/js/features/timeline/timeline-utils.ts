@@ -113,7 +113,7 @@ export function extractAttachmentRefs(content: string): AttachmentRefsResult {
     const lines = normalized.split('\n');
     let start = -1;
     for (let i = 0; i < lines.length; i += 1) {
-        if (lines[i].trim() === 'Images:' && lines[i + 1] && /^\s*-\s+/.test(lines[i + 1])) {
+        if ((lines[i].trim() === 'Images:' || lines[i].trim() === 'Attachments:') && lines[i + 1] && /^\s*-\s+/.test(lines[i + 1])) {
             start = i;
             break;
         }

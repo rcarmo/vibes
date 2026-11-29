@@ -11,7 +11,7 @@ permissions:
 
 env:
   VIBES_TEST_ARTIFACT: vibes-ux-${{ github.run_id }}-${{ github.run_attempt }}
-  BUN_VERSION: '1.4.2'
+  BUN_VERSION: '1.4.5'
 
 jobs:
   chromium-ux:

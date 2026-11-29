@@ -659,8 +659,8 @@ function Post({
 
     const attachmentPills = attachments.length > 0
         ? attachments.map((ref, idx) => ({
-            id: ref.id || `attachment-${idx + 1}`,
-            label: ref.label || `attachment-${idx + 1}`,
+            id: ref.id || mediaIds[idx] || `attachment-${idx + 1}`,
+            label: ref.label || attachmentEntries[idx]?.name || `attachment-${idx + 1}`,
         }))
         : attachmentEntries.map((entry, idx) => ({
             id: entry.id,
@@ -726,12 +726,13 @@ function Post({
                 <div class="post-meta">
                     <span class="post-author">${displayName}</span>
                     ${backendLabel && html`<span class="post-backend" title=${backendDetails ? `${backendLabel} · ${backendDetails}` : backendLabel}>${backendLabel}</span>`}
-                    <span class="post-time" onClick=${(e: any) => {
+                    <a href=${`#post-${post.id}`} class="post-time" onClick=${(e: any) => {
+                        e.preventDefault();
                         if (onMessageRef) {
                             e.stopPropagation();
                             onMessageRef(String(post.id));
                         }
-                    }} style=${onMessageRef ? 'cursor:pointer' : ''}>${formatTimeLabel(post.timestamp)}</span>
+                    }} style=${onMessageRef ? 'cursor:pointer' : ''}>${formatTimeLabel(post.timestamp)}</a>
                 </div>
                 ${isHardTruncated && truncatedInfo && html`
                     <div class="post-content truncated">
@@ -791,7 +792,7 @@ function Post({
                             `;
                         })}
                         ${attachmentPills.map((attachment) => html`
-                            <span class="post-file-pill" title=${attachment.label}
+                            <a href=${getMediaUrl(attachment.id)} download=${attachment.label} class="post-file-pill" title=${attachment.label}
                                 onClick=${onOpenAttachmentPreview ? (e: any) => { e.stopPropagation(); onOpenAttachmentPreview(attachment); } : undefined}
                                 style=${onOpenAttachmentPreview ? { cursor: 'pointer' } : undefined}
                             >
@@ -800,7 +801,7 @@ function Post({
                                     <polyline points="14 2 14 8 20 8"/>
                                 </svg>
                                 <span class="post-file-name">${attachment.label}</span>
-                            </span>
+                            </a>
                         `)}
                     </div>
                 `}
@@ -930,8 +931,8 @@ export function Timeline({
     }, [hasMore, loadingMore, onLoadMore]);
 
     const handleScroll = useCallback((e: any) => {
-        const { scrollTop, scrollHeight, clientHeight } = e.target;
-        const distanceFromTop = reverse ? (scrollHeight - clientHeight - scrollTop) : scrollTop;
+        const { scrollTop, clientHeight } = e.target;
+        const distanceFromTop = scrollTop;
         const prefetchThreshold = Math.max(300, clientHeight);
 
         if (distanceFromTop < prefetchThreshold) {
@@ -967,8 +968,8 @@ export function Timeline({
     useEffect(() => {
         if (hasIntersectionObserver) return;
         if (!timelineRef?.current) return;
-        const { scrollTop, scrollHeight, clientHeight } = timelineRef.current;
-        const distanceFromTop = reverse ? (scrollHeight - clientHeight - scrollTop) : scrollTop;
+        const { scrollTop, clientHeight } = timelineRef.current;
+        const distanceFromTop = scrollTop;
         const prefetchThreshold = Math.max(300, clientHeight);
 
         if (distanceFromTop < prefetchThreshold) {
@@ -995,7 +996,7 @@ export function Timeline({
     const displayPosts = posts.slice().sort((a: any, b: any) => a.id - b.id);
 
     return html`
-        <div class="timeline ${reverse ? 'reverse' : 'normal'}" ref=${timelineRef} onScroll=${hasIntersectionObserver ? undefined : handleScroll}>
+        <div class="timeline ${reverse ? 'reverse' : 'normal'}" ref=${timelineRef} onScroll=${(event: any) => { if (!hasIntersectionObserver) handleScroll(event); }}>
             <div class="timeline-content">
                 <div class="timeline-sentinel" ref=${sentinelRef}></div>
                 ${displayPosts.map((post: any) => {
