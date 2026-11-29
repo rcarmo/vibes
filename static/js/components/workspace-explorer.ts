@@ -899,7 +899,7 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
         setDropTarget(null);
 
         if (fileDrag) {
-            const files = Array.from(event?.dataTransfer?.files || []);
+            const files = Array.from(event?.dataTransfer?.files || []) as File[];
             if (files.length === 0) return;
             const target = dropTargetRef.current || resolveDropTargetFromEvent(event) || resolveDropTargetPath();
             await uploadFilesToTarget(files, target);

@@ -8,7 +8,7 @@
     "@types/bun": "1.4.5",
     "eslint": "10.16.0",
     "globals": "17.14.0",
-    "typescript": "6.0.3"
+    "typescript": "7.0.2"
   },
   "scripts": {
     "lint:frontend": "eslint \"tests/**/*.mjs\" \"scripts/**/*.mjs\" --no-error-on-unmatched-pattern",
