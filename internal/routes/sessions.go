@@ -7,16 +7,18 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/rcarmo/vibes/internal/agent"
 	"github.com/rcarmo/vibes/internal/db"
 	"github.com/rcarmo/vibes/internal/server/sse"
 )
 
-func Sessions(database *db.DB, broker *sse.Broker) func(chi.Router) {
+func Sessions(database *db.DB, broker *sse.Broker, registry *agent.Registry) func(chi.Router) {
 	return func(r chi.Router) {
 		r.Get("/", listClassicSessions(database))
-		r.Post("/", mutateClassicSession(database, broker))
+		r.Post("/", mutateClassicSession(database, broker, registry))
 		r.Get("/{id}", getClassicSession(database))
-		r.Patch("/{id}", mutateClassicSession(database, broker))
+		r.Get("/{id}/model", getSessionModel(database))
+		r.Patch("/{id}", mutateClassicSession(database, broker, registry))
 		r.Post("/{id}/fork", func(w http.ResponseWriter, r *http.Request) {
 			if _, err := database.GetSession(chi.URLParam(r, "id")); err != nil {
 				sessionError(w, err)
@@ -57,6 +59,22 @@ func listClassicSessions(database *db.DB) http.HandlerFunc {
 	}
 }
 
+func getSessionModel(database *db.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sessionID := chi.URLParam(r, "id")
+		if _, err := database.GetSession(sessionID); err != nil {
+			sessionError(w, err)
+			return
+		}
+		model, err := database.SessionModel(sessionID, "pi")
+		if err != nil {
+			jsonError(w, err.Error(), 500)
+			return
+		}
+		jsonResp(w, map[string]any{"session_id": sessionID, "model": model})
+	}
+}
+
 func getClassicSession(database *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if len(r.URL.Query()) != 0 {
@@ -73,7 +91,7 @@ func getClassicSession(database *db.DB) http.HandlerFunc {
 	}
 }
 
-func mutateClassicSession(database *db.DB, broker *sse.Broker) http.HandlerFunc {
+func mutateClassicSession(database *db.DB, broker *sse.Broker, registry *agent.Registry) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		if err := decodeJSON(r, &body); err != nil {
@@ -98,6 +116,13 @@ func mutateClassicSession(database *db.DB, broker *sse.Broker) http.HandlerFunc 
 				return
 			}
 			session, err = database.CreateSession(title, nil)
+			if err == nil && registry != nil {
+				if provider, getErr := registry.Get("pi"); getErr == nil {
+					if model := provider.Status().Model; model != "" {
+						_ = database.RememberSessionModel(session.ID, provider.ID(), provider.ID()+":"+session.ID, model)
+					}
+				}
+			}
 			status = http.StatusCreated
 		} else {
 			id := chi.URLParam(r, "id")

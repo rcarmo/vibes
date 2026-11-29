@@ -41,6 +41,21 @@ func ValidateSessionName(value string) (string, error) {
 	return name, nil
 }
 
+func (db *DB) SessionModel(sessionID, backend string) (string, error) {
+	var model sql.NullString
+	err := db.QueryRow(`SELECT model FROM chat_session_backends WHERE session_id=? AND backend=?`, sessionID, backend).Scan(&model)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return model.String, err
+}
+
+func (db *DB) RememberSessionModel(sessionID, backend, conversationID, model string) error {
+	_, err := db.Exec(`INSERT INTO chat_session_backends(session_id,backend,conversation_id,model) VALUES(?,?,?,NULLIF(?,''))
+		ON CONFLICT(session_id,backend) DO UPDATE SET conversation_id=excluded.conversation_id,model=excluded.model,updated_at=CURRENT_TIMESTAMP`, sessionID, backend, conversationID, model)
+	return err
+}
+
 func (db *DB) GetSession(id string) (*ChatSession, error) {
 	row := db.QueryRow(`SELECT id,name,parent_id,archived,pinned,created_at,updated_at,archived_at,archived_at_source FROM chat_sessions WHERE id=?`, id)
 	return scanSession(row)

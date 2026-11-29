@@ -157,7 +157,7 @@ func New(cfg *config.Config) (*App, error) {
 	r.Route("/media", routes.Media(database))
 	r.Route("/workspace", routes.Workspace(workspaceDir(), database))
 	r.Route("/agent", routes.Agents(agentRegistry, threadAgents, database, broker))
-	r.Route("/api/sessions", routes.Sessions(database, broker))
+	r.Route("/api/sessions", routes.Sessions(database, broker, agentRegistry))
 
 	// Custom action endpoints (fixes #3)
 	actions, err := routes.LoadActions(cfg.ConfigPath)

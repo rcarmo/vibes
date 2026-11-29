@@ -25,7 +25,7 @@ func Agents(registry *agent.Registry, threadAgents *agent.ThreadManager, databas
 	turnMgr := NewTurnManager()
 	return func(r chi.Router) {
 		r.Get("/", listAgents(registry))
-		r.Get("/status", getAgentStatus(registry, threadAgents))
+		r.Get("/status", getAgentStatus(registry, threadAgents, database))
 		r.Get("/providers", getProviders(registry))
 		r.Post("/providers/{id}/activate", activateProvider(registry))
 		r.Post("/{id}/message", sendAgentMessage(registry, threadAgents, database, broker))
@@ -61,7 +61,7 @@ func listAgents(registry *agent.Registry) http.HandlerFunc {
 	}
 }
 
-func getAgentStatus(registry *agent.Registry, threadAgents *agent.ThreadManager) http.HandlerFunc {
+func getAgentStatus(registry *agent.Registry, threadAgents *agent.ThreadManager, database *db.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, err := registry.Get("default")
 		if err != nil {
@@ -70,8 +70,12 @@ func getAgentStatus(registry *agent.Registry, threadAgents *agent.ThreadManager)
 		}
 		status := p.Status()
 		turns := []agent.ProviderStatus{}
+		durableTurns, turnErr := database.ActiveTurns()
 		if threadAgents != nil {
 			turns = threadAgents.Snapshot()
+		}
+		if turnErr == nil {
+			turns = durableTurns
 		}
 		active := "idle"
 		for _, turn := range turns {
@@ -215,6 +219,13 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 					model = provider.Status().Model
 				}
 				postID, eventData, err := storeLocalAgentResponse(database, cmd, registry, providerID, model, sessionID)
+				if cmd.ModelLabel != "" {
+					backendID := providerID
+					if provider != nil {
+						backendID = provider.ID()
+					}
+					_ = database.RememberSessionModel(sessionID, backendID, backendID+":"+sessionID, cmd.ModelLabel)
+				}
 				if err != nil {
 					jsonError(w, err.Error(), http.StatusInternalServerError)
 					return
@@ -242,6 +253,10 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 		provider, err := registry.Get(selectedAgentID)
 		if err != nil {
 			jsonError(w, "unknown agent: "+selectedAgentID, http.StatusBadRequest)
+			return
+		}
+		if err := restoreSessionModel(r.Context(), database, provider, sessionID, provider.ID()); err != nil {
+			jsonError(w, err.Error(), http.StatusConflict)
 			return
 		}
 
@@ -460,6 +475,24 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 		}
 		_, _ = w.Write(result)
 	}
+}
+
+func restoreSessionModel(_ context.Context, database *db.DB, provider agent.Provider, sessionID, backendID string) error {
+	model, err := database.SessionModel(sessionID, backendID)
+	if err != nil || model == "" {
+		return err
+	}
+	setter, ok := provider.(interface {
+		SetModel(provider, modelID string) error
+	})
+	if !ok {
+		return nil
+	}
+	parts := strings.SplitN(model, "/", 2)
+	if len(parts) != 2 {
+		return fmt.Errorf("invalid saved session model")
+	}
+	return setter.SetModel(parts[0], parts[1])
 }
 
 func backendMetadataFor(registry *agent.Registry, providerID, model, mode string) db.BackendMetadata {

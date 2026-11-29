@@ -3641,3 +3641,19 @@ body {
     max-height: calc(var(--viewport-height, 100vh) - var(--keyboard-height, 0px));
     transition: max-height 0.1s ease-out;
 }
+
+/* Session registry picker */
+.session-picker-bar { position: relative; z-index: 8; display: flex; justify-content: center; padding: 8px 12px; border-bottom: 1px solid var(--border-color); background: var(--bg-primary); }
+.session-picker-host { position: relative; min-width: 0; }
+.session-picker-host > button { max-width: min(72vw, 420px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--border-color); border-radius: var(--radius-full); background: var(--bg-secondary); color: var(--text-primary); padding: 7px 14px; }
+.session-picker-popover { position: absolute; top: calc(100% + 8px); left: 50%; width: min(92vw, 440px); transform: translateX(-50%); background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-md); overflow: hidden; }
+.session-picker-toolbar, .session-picker-footer { display: flex; gap: 8px; padding: 10px; border-bottom: 1px solid var(--border-color); }
+.session-picker-toolbar input { flex: 1; min-width: 0; padding: 8px 10px; background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+.session-picker-list { max-height: min(52vh, 420px); overflow-y: auto; }
+.session-picker-entry { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; cursor: pointer; border-bottom: 1px solid var(--border-color); }
+.session-picker-entry.picker-highlight { background: var(--bg-hover); }
+.session-picker-entry.archived { color: var(--text-secondary); }
+.session-picker-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-picker-entry button, .session-picker-toolbar button, .session-picker-footer button { border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-secondary); color: var(--text-primary); padding: 6px 9px; }
+.session-picker-error { margin: 0; padding: 10px 12px; color: var(--danger-color); }
+.session-picker-footer { justify-content: flex-end; border-top: 1px solid var(--border-color); border-bottom: 0; }

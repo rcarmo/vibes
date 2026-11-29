@@ -18,7 +18,7 @@ func sessionRouter(t *testing.T) (http.Handler, *db.DB) {
 		t.Fatal(err)
 	}
 	r := chi.NewRouter()
-	r.Route("/api/sessions", Sessions(database, sse.NewBroker()))
+	r.Route("/api/sessions", Sessions(database, sse.NewBroker(), nil))
 	return r, database
 }
 func callSession(t *testing.T, router http.Handler, method, path string, body any) *httptest.ResponseRecorder {
@@ -80,5 +80,25 @@ func TestSessionHTTPRejectsUnsupportedShapes(t *testing.T) {
 		if out.Code < 400 {
 			t.Fatalf("response=%d %s", out.Code, out.Body.String())
 		}
+	}
+}
+
+func TestSessionModelRouteIsScoped(t *testing.T) {
+	router, database := sessionRouter(t)
+	defer database.Close()
+	created, err := database.CreateSession("Model", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = database.RememberSessionModel(created.ID, "pi", "pi:"+created.ID, "fixture/fixture-2"); err != nil {
+		t.Fatal(err)
+	}
+	response := callSession(t, router, http.MethodGet, "/api/sessions/"+created.ID+"/model", nil)
+	if response.Code != 200 || !bytes.Contains(response.Body.Bytes(), []byte(`"model":"fixture/fixture-2"`)) {
+		t.Fatalf("response=%d %s", response.Code, response.Body.String())
+	}
+	missing := callSession(t, router, http.MethodGet, "/api/sessions/missing/model", nil)
+	if missing.Code != 404 {
+		t.Fatalf("missing=%d %s", missing.Code, missing.Body.String())
 	}
 }

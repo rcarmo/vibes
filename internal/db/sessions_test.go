@@ -107,3 +107,30 @@ func TestSessionArchivePreservesSubtreeOrdering(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSessionModelReadWriteIsOwnerScoped(t *testing.T) {
+	database, err := Open(t.TempDir() + "/sessions.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	one, err := database.CreateSession("One", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := database.CreateSession("Two", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.RememberSessionModel(one.ID, "pi", "pi:"+one.ID, "fixture/fixture-2"); err != nil {
+		t.Fatal(err)
+	}
+	model, err := database.SessionModel(one.ID, "pi")
+	if err != nil || model != "fixture/fixture-2" {
+		t.Fatalf("one=%q %v", model, err)
+	}
+	model, err = database.SessionModel(two.ID, "pi")
+	if err != nil || model != "" {
+		t.Fatalf("two=%q %v", model, err)
+	}
+}

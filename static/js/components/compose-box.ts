@@ -713,7 +713,7 @@ export function ComposeBox({
     useEffect(() => {
         if (!showModelPopup) return;
         setLoadingModels(true);
-        getAgentModels()
+        getAgentModels(sessionId)
             .then((payload: any) => {
                 const models = Array.isArray(payload?.models)
                     ? payload.models
@@ -721,14 +721,14 @@ export function ComposeBox({
                         .filter((model: string, index: number, items: string[]) => model.length > 0 && items.indexOf(model) === index)
                     : [];
                 setModelOptions(models);
-                emitModelState(payload);
+                if (payload?.current && activeModel !== payload.current) emitModelState(payload);
             })
             .catch((error) => {
                 console.warn('Failed to load model list:', error);
                 setModelOptions([]);
             })
             .finally(() => setLoadingModels(false));
-    }, [showModelPopup, activeModel]);
+    }, [showModelPopup, activeModel, sessionId]);
 
     useEffect(() => {
         if (searchMode) setShowModelPopup(false);
@@ -737,11 +737,16 @@ export function ComposeBox({
     // Focus model popup and scroll active item into view
     useEffect(() => {
         if (!showModelPopup) return;
-        const popup = modelPopupRef.current;
-        popup?.focus?.();
-        const active = popup?.querySelector?.('.compose-model-popup-item.active');
-        if (active) active.scrollIntoView({ block: 'nearest' });
-    }, [showModelPopup, modelPopupIndex, modelOptions]);
+        const focusActive = () => {
+            const popup = modelPopupRef.current;
+            const menu = popup?.querySelector?.('#vibes-model-list');
+            const active = menu?.querySelector?.('.compose-model-popup-item.active');
+            if (active) active.scrollIntoView({ block: 'nearest' });
+            menu?.focus?.();
+        };
+        focusActive();
+        requestAnimationFrame(focusActive);
+    }, [showModelPopup, modelPopupIndex, modelOptions, loadingModels]);
 
     useEffect(() => {
         if (!showModelPopup) return;
@@ -920,6 +925,7 @@ export function ComposeBox({
                                     class="compose-model-hint compose-model-hint-btn"
                                     title=${switchingModel ? 'Switching model…' : `Current model: ${modelHintLabel} (tap to open model picker)`}
                                     aria-label="Open model picker"
+                                    aria-controls="vibes-model-list"
                                     onClick=${toggleModelPopup}
                                     disabled=${loading || switchingModel}
                                 >
@@ -945,7 +951,7 @@ export function ComposeBox({
                     ${showModelPopup && !searchMode && html`
                         <div class="compose-model-popup" ref=${modelPopupRef} tabIndex="-1" onKeyDown=${handlePopupKeyboardEvent}>
                             <div class="compose-model-popup-title">Select model</div>
-                            <div class="compose-model-popup-menu" role="menu" aria-label="Model picker">
+                            <div id="vibes-model-list" class="compose-model-popup-menu" role="menu" aria-label="Models" tabIndex="-1">
                                 ${loadingModels && html`
                                     <div class="compose-model-popup-empty">Loading models…</div>
                                 `}
@@ -957,6 +963,7 @@ export function ComposeBox({
                                         key=${modelLabel}
                                         type="button"
                                         role="menuitem"
+                                        tabindex=${modelPopupIndex === index ? 0 : -1}
                                         class=${`compose-model-popup-item${modelPopupIndex === index ? ' active' : ''}${activeModel === modelLabel ? ' current-model' : ''}`}
                                         onClick=${() => { void handleSelectModel(modelLabel); }}
                                         onMouseEnter=${() => setModelPopupIndex(index)}

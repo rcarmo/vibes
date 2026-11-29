@@ -180,8 +180,16 @@ export async function steerAgentQueueItem(rowId: string | number): Promise<any> 
 /**
  * Get available models and current selection.
  */
-export async function getAgentModels(): Promise<any> {
-    return request('/agent/models');
+export async function getAgentModels(sessionId = 'default'): Promise<any> {
+    const [catalog, saved] = await Promise.all([
+        request('/agent/models'),
+        request(`/api/sessions/${encodeURIComponent(sessionId)}/model`).catch(() => null),
+    ]);
+    if (saved?.model) {
+        catalog.current = saved.model;
+        catalog.model = saved.model;
+    }
+    return catalog;
 }
 
 /**

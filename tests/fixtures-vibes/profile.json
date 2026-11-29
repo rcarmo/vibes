@@ -42,7 +42,9 @@
     "@cap-terminal",
     "@cap-search",
     "@cap-pwa",
-    "@cap-theme-tint"
+    "@cap-theme-tint",
+    "@cap-session-picker",
+    "@cap-session-manage"
   ],
   "skips": "skips.json"
 }

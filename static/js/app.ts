@@ -1,5 +1,5 @@
 import { html, render, useState, useEffect, useCallback, useRef } from './vendor/preact-htm.js';
-import { getTimeline, getPostsByHashtag, searchPosts, getThread, deletePost, getMediaUrl, getAgents, getAgentTurnPreview, setAgentTurnPanelExpanded, getWorkspaceFile, updateWorkspaceFile, getAgentContext, getAgentStatus, removeAgentQueueItem, steerAgentQueueItem, cancelAgentTurn, SSEClient } from './api.ts';
+import { getTimeline, getPostsByHashtag, searchPosts, getThread, deletePost, getMediaUrl, getAgents, getAgentModels, getAgentTurnPreview, setAgentTurnPanelExpanded, getWorkspaceFile, updateWorkspaceFile, getAgentContext, getAgentStatus, removeAgentQueueItem, steerAgentQueueItem, cancelAgentTurn, SSEClient } from './api.ts';
 import { getAgentProviders } from './features/backends/backend-api.ts';
 import { ComposeBox } from './components/compose-box.ts';
 import { Timeline } from './components/timeline.ts';
@@ -7,6 +7,7 @@ import { AgentStatus, AgentRequestModal, ConnectionStatus } from './components/s
 import { WorkspaceExplorer } from './components/workspace-explorer.ts';
 import { WorkspaceEditor } from './components/editor.ts';
 import { TabStrip } from './components/tab-strip.ts';
+import { SessionPicker } from './components/session-picker.ts';
 import { stashEditorPopoutState, consumeEditorPopoutState } from './panes/editor-popout-transfer.ts';
 import { SettingsDialog, FirstRunWizard } from './components/settings.ts';
 import { normalizeProviders, resolveActiveProviderId, getProviderById } from './features/backends/provider-utils.ts';
@@ -1384,7 +1385,7 @@ function App() {
         getAgentStatus().then((statusData) => {
             if (!statusData) return;
             syncQueueState(statusData);
-            const turns = statusData.active_turns || [];
+            const turns = (statusData.active_turns || []).filter((turn) => (turn.session_id || 'default') === sessionId);
             if (turns.length > 0) {
                 const turn = turns[turns.length - 1];
                 setActiveTurn(turn.turn_id);
@@ -1560,7 +1561,7 @@ function App() {
             setActiveBackendId(activeProviderId);
             const activeProvider = getProviderById(nextProviders, activeProviderId);
             const defaultAgent = (data?.agents || []).find((agent) => agent.id === activeProviderId) || (data?.agents || []).find((agent) => agent.active) || null;
-            setActiveModel(activeProvider?.model || resolveAgentModel(defaultAgent));
+            getAgentModels(sessionId).then((state) => setActiveModel(state.current || state.model || activeProvider?.model || resolveAgentModel(defaultAgent))).catch(() => {});
             applyBranding(defaultAgent?.name || activeProvider?.label, defaultAgent?.avatar_url);
             const nextUser = data?.user || {};
             setUserProfile((prev) => {
@@ -2297,6 +2298,7 @@ function App() {
                 ${!popoutMode && html`<div class="editor-splitter" onMouseDown=${handleEditorSplitterMouseDown} onTouchStart=${handleEditorSplitterTouchStart}></div>`}
             `}
             ${!popoutMode && html`<div class="container">
+                <div class="session-picker-bar"><${SessionPicker} sessionId=${sessionId} /></div>
                 ${searchQuery && isIOSDevice() && html`<div class="search-results-spacer"></div>`}
                 ${(currentHashtag || searchQuery) && html`
                     <div class="hashtag-header">
