@@ -61,6 +61,7 @@ func builtinCommands() []SlashCommand {
 		{Name: "/user-name", Description: "Show or set your display name", Category: "profile"},
 		{Name: "/user-avatar", Description: "Show or set your avatar URL", Category: "profile"},
 		{Name: "/user-github", Description: "Set name/avatar from GitHub profile", Category: "profile"},
+		{Name: "/btw", Description: "Ask a side question", Category: "agent"},
 		{Name: "/commands", Description: "List all slash commands", Category: "system"},
 		{Name: "/clear", Description: "Clear the timeline display", Category: "system"},
 		{Name: "/theme", Description: "Show or set the UI theme", Category: "appearance"},

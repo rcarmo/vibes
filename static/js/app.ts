@@ -1,5 +1,5 @@
 import { html, render, useState, useEffect, useLayoutEffect, useCallback, useRef } from './vendor/preact-htm.js';
-import { getTimeline, getPostsByHashtag, searchPosts, getThread, deletePost, getMediaUrl, getAgents, getAgentModels, getAgentTurnPreview, setAgentTurnPanelExpanded, getWorkspaceFile, updateWorkspaceFile, getAgentContext, getSessionCompaction, compactSession, getAgentStatus, removeAgentQueueItem, steerAgentQueueItem, moveAgentQueueItemUp, cancelAgentTurn, SSEClient } from './api.ts';
+import { getTimeline, getPostsByHashtag, searchPosts, getThread, deletePost, getMediaUrl, getAgents, getAgentModels, getAgentTurnPreview, setAgentTurnPanelExpanded, getWorkspaceFile, updateWorkspaceFile, getAgentContext, getSessionCompaction, compactSession, getAgentStatus, removeAgentQueueItem, steerAgentQueueItem, moveAgentQueueItemUp, cancelAgentTurn, streamSidePrompt, sendAgentMessage, SSEClient } from './api.ts';
 import { getAgentProviders } from './features/backends/backend-api.ts';
 import { ComposeBox } from './components/compose-box.ts';
 import { Timeline } from './components/timeline.ts';
@@ -682,6 +682,8 @@ function App() {
     const [agentPlan, setAgentPlan] = useState('');
     const [agentThought, setAgentThought] = useState({ text: '', totalLines: 0 });
     const [agentToolOutput, setAgentToolOutput] = useState('');
+    const [btwSession, setBtwSession] = useState(null);
+    const btwAbortRef = useRef(null);
     const agentToolOutputRef = useRef('');
     const agentStatusStartedRef = useRef(0);
     const [pendingRequest, setPendingRequest] = useState(null);
@@ -2321,6 +2323,40 @@ function App() {
     // a safety net only. 15 s when a turn is active, 60 s when idle.
     // When active, also polls /agent/status to detect long-running agent
     // activity and update the UI if SSE events are lagging.
+    const handleBtwIntercept = useCallback(async (content) => {
+        const text = String(content || '').trim();
+        if (!/^\/btw(?:\s|$)/i.test(text)) return false;
+        const question = text.replace(/^\/btw(?:\s+|$)/i, '').trim();
+        const abort = new AbortController();
+        btwAbortRef.current?.abort();
+        btwAbortRef.current = abort;
+        if (question === 'clear' || question === 'close') { setBtwSession(null); return true; }
+        if (!question) return true;
+        setBtwSession({ question, answer: '', error: null, status: 'running' });
+        try {
+            const result = await streamSidePrompt(question, {
+                chatJid: sessionId,
+                signal: abort.signal,
+                onTextDelta: (delta) => setBtwSession((prev) => prev ? { ...prev, answer: `${prev.answer || ''}${delta}` } : prev),
+                systemPrompt: 'Answer the user briefly and directly. This is a side conversation that should not affect the main chat until explicitly injected.',
+            });
+            setBtwSession((prev) => prev ? { ...prev, answer: result?.result || prev.answer || '', status: 'success' } : prev);
+        } catch (error) {
+            if (!abort.signal.aborted) setBtwSession((prev) => prev ? { ...prev, error: error?.message || 'BTW request failed.', status: 'error' } : prev);
+        }
+        return true;
+    }, [sessionId]);
+
+    const retryBtw = useCallback(() => { if (btwSession?.question) void handleBtwIntercept(`/btw ${btwSession.question}`); }, [btwSession, handleBtwIntercept]);
+    const injectBtw = useCallback(async () => {
+        if (!btwSession?.question || !btwSession.answer) return;
+        const content = `BTW side conversation\n\nQuestion: ${btwSession.question}\n\nAnswer: ${btwSession.answer}`;
+        await sendAgentMessage('default', content, null, [], null, null, sessionId);
+        setBtwSession(null);
+        loadPosts();
+    }, [btwSession, sessionId, loadPosts]);
+
+
     const isAgentActive = Boolean(currentTurnId || pendingRequest || isAgentStatusActive(agentStatus));
     useEffect(() => {
         if (connectionStatus !== 'connected') return;
@@ -2629,6 +2665,16 @@ function App() {
                     formatTime=${formatTime}
                     formatCount=${formatCount}
                 />
+                ${btwSession && html`<section class="btw-panel" aria-label="Side conversation BTW">
+                    <div><strong>Question</strong><span>${btwSession.status === 'running' ? 'Thinking…' : btwSession.error ? 'Error' : 'Done'}</span></div>
+                    <div class="btw-question">${btwSession.question}</div>
+                    ${btwSession.error && html`<div class="btw-error">${btwSession.error}</div>`}
+                    ${btwSession.answer && html`<div class="btw-answer" dangerouslySetInnerHTML=${{ __html: renderMarkdown(btwSession.answer) }}></div>`}
+                    ${btwSession.status !== 'running' && html`<div>
+                        <button onClick=${retryBtw}>Retry</button>
+                        <button onClick=${injectBtw} disabled=${!btwSession.answer}>Inject into chat</button>
+                    </div>`}
+                </section>`}
                 <${AgentStatus}
                     status=${agentStatus}
                     draft=${agentDraft}
@@ -2674,6 +2720,7 @@ function App() {
                     onModelChange=${setActiveModel}
                     onModelStateChange=${applyModelState}
                     onCommandResult=${handleCommandResult}
+                    onSubmitIntercept=${handleBtwIntercept}
                     notificationsEnabled=${notificationsEnabled}
                     notificationPermission=${notificationPermission}
                     onToggleNotifications=${handleToggleNotifications}

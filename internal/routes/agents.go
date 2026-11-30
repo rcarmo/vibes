@@ -24,6 +24,7 @@ func Agents(registry *agent.Registry, threadAgents *agent.ThreadManager, databas
 	queue := NewFollowUpQueue()
 	turnMgr := NewTurnManager()
 	return func(r chi.Router) {
+		r.Post("/side-prompt/stream", streamSidePrompt(registry, threadAgents, database, broker))
 		r.Get("/", listAgents(registry))
 		r.Get("/status", getAgentStatus(registry, threadAgents, database, queue))
 		r.Get("/providers", getProviders(registry))
@@ -112,6 +113,72 @@ func getProviders(registry *agent.Registry) http.HandlerFunc {
 			"active":    registry.Active(),
 		})
 	}
+}
+
+func streamSidePrompt(registry *agent.Registry, threadAgents *agent.ThreadManager, _ *db.DB, _ *sse.Broker) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Prompt       string `json:"prompt"`
+			SystemPrompt string `json:"system_prompt"`
+			SessionID    string `json:"session_id"`
+			ChatJID      string `json:"chat_jid"`
+		}
+		if err := decodeJSON(r, &req); err != nil || strings.TrimSpace(req.Prompt) == "" {
+			jsonError(w, "prompt required", http.StatusBadRequest)
+			return
+		}
+		provider, err := registry.Get("pi")
+		if err != nil {
+			jsonError(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			jsonError(w, "streaming unsupported", http.StatusNotImplemented)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		fmt.Fprintf(w, "event: side_prompt_start\ndata: {}\n\n")
+		flusher.Flush()
+		prompt := strings.TrimSpace(req.Prompt)
+		if req.SystemPrompt != "" {
+			prompt = req.SystemPrompt + "\n\n" + prompt
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+		defer cancel()
+		threadID := int64(time.Now().UnixNano() & 0x7fffffffffffffff)
+		lease, isolated, err := threadAgents.Acquire(ctx, threadID, provider.ID(), 1)
+		if err != nil {
+			fmt.Fprintf(w, "event: side_prompt_error\ndata: %s\n\n", mustJSON(map[string]any{"error": err.Error()}))
+			flusher.Flush()
+			return
+		}
+		activeProvider := provider
+		if isolated && lease != nil {
+			defer lease.Release()
+			activeProvider = lease.Provider()
+		}
+		if err := activeProvider.Prompt(ctx, prompt, threadID); err != nil {
+			fmt.Fprintf(w, "event: side_prompt_error\ndata: %s\n\n", mustJSON(map[string]any{"error": err.Error()}))
+			flusher.Flush()
+			return
+		}
+		result := ""
+		if collector, ok := activeProvider.(interface{ CollectedDraft() string }); ok {
+			result = collector.CollectedDraft()
+		}
+		fmt.Fprintf(w, "event: side_prompt_done\ndata: %s\n\n", mustJSON(map[string]any{"result": result, "model": activeProvider.Status().Model}))
+		flusher.Flush()
+	}
+}
+
+func mustJSON(value any) string {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return `{"error":"failed to encode event"}`
+	}
+	return string(data)
 }
 
 func cancelAgentTurn(registry *agent.Registry, threadAgents *agent.ThreadManager, database *db.DB, broker *sse.Broker) http.HandlerFunc {

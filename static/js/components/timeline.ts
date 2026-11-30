@@ -1,4 +1,4 @@
-import { html, useCallback, useEffect, useRef, useState } from '../vendor/preact-htm.js';
+import { html, useCallback, useEffect, useLayoutEffect, useRef, useState } from '../vendor/preact-htm.js';
 import { getMediaInfo, getMediaUrl, getThumbnailUrl } from '../api.ts';
 import {
     escapeRegex,
@@ -248,18 +248,27 @@ function enhanceCodeBlocks(container: HTMLElement | null): () => void {
 }
 
 function ImageModal({ src, onClose }: { src: string; onClose: () => void }) {
+    const closeRef = useRef(onClose);
+    closeRef.current = onClose;
     const [scale, setScale] = useState(1);
     const [translate, setTranslate] = useState({ x: 0, y: 0 });
     const [dragging, setDragging] = useState(false);
     const dragStart = useRef({ x: 0, y: 0 });
     const imgRef = useRef(null);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
+        const focusTimer = setTimeout(() => {
+            const modal = document.querySelector('.image-modal') as HTMLElement | null;
+            modal?.setAttribute('tabindex', '0');
+            modal?.focus({ preventScroll: true });
+        }, 0);
         const handleEsc = (e: any) => {
-            if (e.key === 'Escape') onClose();
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeRef.current(); }
         };
-        document.addEventListener('keydown', handleEsc);
-        return () => document.removeEventListener('keydown', handleEsc);
+        document.addEventListener('keydown', handleEsc, true);
+        window.addEventListener('keydown', handleEsc, true);
+        document.body.addEventListener('keydown', handleEsc, true);
+        return () => { clearTimeout(focusTimer); document.removeEventListener('keydown', handleEsc, true); window.removeEventListener('keydown', handleEsc, true); document.body.removeEventListener('keydown', handleEsc, true); };
     }, [onClose]);
 
     const handleWheel = (e: any) => {
@@ -294,7 +303,7 @@ function ImageModal({ src, onClose }: { src: string; onClose: () => void }) {
     const resetZoom = (e: any) => { e.stopPropagation(); setScale(1); setTranslate({ x: 0, y: 0 }); };
 
     return html`
-        <div class="image-modal" onClick=${onClose} onWheel=${handleWheel}>
+        <div class="image-modal" role="dialog" tabIndex="0" onClick=${onClose} onWheel=${handleWheel} onKeyDown=${(e: any) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
             <div class="image-modal-controls" onClick=${(e: any) => e.stopPropagation()}>
                 <button onClick=${zoomOut} title="Zoom out">−</button>
                 <button onClick=${resetZoom} title="Reset">${Math.round(scale * 100)}%</button>
@@ -307,11 +316,11 @@ function ImageModal({ src, onClose }: { src: string; onClose: () => void }) {
                 alt="Full size"
                 class="image-modal-img"
                 style=${{ transform: `translate(${translate.x}px, ${translate.y}px) scale(${scale})`, cursor: dragging ? 'grabbing' : 'grab' }}
-                onClick=${(e: any) => e.stopPropagation()}
+                onClick=${onClose}
                 onDblClick=${handleDoubleClick}
                 onPointerDown=${handlePointerDown}
                 onPointerMove=${handlePointerMove}
-                onPointerUp=${handlePointerUp}
+                onPointerUp=${(e: any) => { handlePointerUp(); if (translate.x === 0 && translate.y === 0) onClose(); }}
                 draggable="false"
             />
         </div>

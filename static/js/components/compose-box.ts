@@ -44,6 +44,7 @@ type ComposeBoxProps = {
     onModelChange?: (model: string) => void;
     onModelStateChange?: (payload: ModelStatePayload) => void;
     onCommandResult?: (payload: any) => void;
+    onSubmitIntercept?: (content: string) => Promise<boolean> | boolean;
     notificationsEnabled?: boolean;
     notificationPermission?: NotificationPermission | string;
     onToggleNotifications?: () => void;
@@ -194,6 +195,7 @@ export function ComposeBox({
     onModelChange,
     onModelStateChange,
     onCommandResult,
+    onSubmitIntercept,
     notificationsEnabled = false,
     notificationPermission = 'default',
     onToggleNotifications,
@@ -516,6 +518,13 @@ export function ComposeBox({
                 }).join('\n')}`
                 : '';
             const message = [baseContent, fileBlock, messageBlock, mediaBlock].filter(Boolean).join('\n\n');
+            if (await onSubmitIntercept?.(message)) {
+                setContent('');
+                onClearFileRefs?.();
+                onClearMessageRefs?.();
+                setLoading(false);
+                return;
+            }
 
             const response = await sendAgentMessage('default', message, null, mediaIds, null, selectedBackendId || activeBackendId || null, sessionId);
             if (response?.command) {

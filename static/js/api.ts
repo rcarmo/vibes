@@ -111,6 +111,44 @@ export async function deletePost(postId: string | number, cascade = false): Prom
 /**
  * Send message to agent.
  */
+export async function streamSidePrompt(prompt: string, options: any = {}) {
+    const session = options.chatJid || 'default';
+    const response = await fetch('/agent/side-prompt/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, system_prompt: options.systemPrompt, session_id: session }),
+        signal: options.signal,
+    });
+    if (!response.ok) {
+        const body = await response.json().catch(() => ({ error: 'Side prompt failed' }));
+        throw new Error(body.error || `HTTP ${response.status}`);
+    }
+    let result = '';
+    const reader = response.body?.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    if (!reader) return { result };
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let boundary;
+        while ((boundary = buffer.indexOf('\n\n')) >= 0) {
+            const chunk = buffer.slice(0, boundary); buffer = buffer.slice(boundary + 2);
+            const event = chunk.match(/^event:\s*(.+)$/m)?.[1] || '';
+            const dataText = chunk.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5)).join('\n');
+            if (!dataText) continue;
+            let data: any;
+            try { data = JSON.parse(dataText); } catch { continue; }
+            if (event === 'side_prompt_thinking_delta') options.onThinkingDelta?.(data.delta || '');
+            if (event === 'side_prompt_text_delta') { const delta = data.delta || ''; result += delta; options.onTextDelta?.(delta); }
+            if (event === 'side_prompt_done') return data;
+            if (event === 'side_prompt_error') throw new Error(data.error || 'Side prompt failed');
+        }
+    }
+    return { result };
+}
+
 export async function sendAgentMessage(
     agentId: string,
     content: string,

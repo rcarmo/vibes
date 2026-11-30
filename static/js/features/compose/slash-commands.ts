@@ -16,6 +16,7 @@ export const DEFAULT_SLASH_COMMANDS: SlashCommand[] = [
     { name: '/user-name', description: 'Show or set your display name' },
     { name: '/user-avatar', description: 'Show or set your avatar URL' },
     { name: '/user-github', description: 'Set name/avatar from GitHub profile' },
+    { name: '/btw', description: 'Ask a side question' },
     { name: '/commands', description: 'List all slash commands' },
     { name: '/clear', description: 'Clear the timeline display' },
     { name: '/shell', description: 'Run a shell command (30s timeout)' },
