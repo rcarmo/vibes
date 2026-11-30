@@ -528,7 +528,14 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 				}
 				result, _ := json.Marshal(map[string]string{"error": err.Error()})
 				_ = database.RejectPromptReceipt(sessionID, requestID, http.StatusBadGateway, result)
-				broker.Broadcast(sse.Event{Type: "agent_error", Data: map[string]interface{}{"error": err.Error(), "thread_id": threadID}})
+				errorData, _ := db.MarshalInteraction(db.InteractionData{Type: "agent_response", SessionID: sessionID, TurnID: admitted.TurnID, Content: "Error: " + err.Error(), AgentID: selectedAgentID, ThreadID: &threadID})
+				if errorID, insertErr := database.InsertInteraction(errorData); insertErr == nil {
+					if post, getErr := database.GetInteraction(errorID); getErr == nil {
+						broker.Broadcast(sse.Event{Type: "agent_response", Data: post})
+					}
+				}
+				broker.Broadcast(sse.Event{Type: "agent_error", Data: map[string]interface{}{"error": err.Error(), "thread_id": threadID, "turn_id": admitted.TurnID, "session_id": sessionID}})
+				dispatchNext()
 				return
 			}
 

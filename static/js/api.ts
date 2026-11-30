@@ -513,6 +513,7 @@ export class SSEClient {
             'interaction_updated',
             'interaction_deleted',
             'agent_status',
+            'agent_error',
             'agent_session_update',
             'agent_request',
             'extension_ui_request',

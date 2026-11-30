@@ -55,6 +55,7 @@ type Provider struct {
 	turnMu        sync.Mutex
 	turnDone      chan error
 	turnCancelled bool
+	turnError     error
 
 	pendingMu sync.Mutex
 	pending   map[string]chan map[string]interface{}
@@ -103,6 +104,7 @@ func (p *Provider) completeTurn(err error) {
 	}
 	p.turnDone = nil
 	p.turnCancelled = false
+	p.turnError = nil
 	p.turnMu.Unlock()
 	if done == nil {
 		return
@@ -208,6 +210,8 @@ func (p *Provider) Prompt(ctx context.Context, message string, threadID int64) e
 	done := make(chan error, 1)
 	p.turnMu.Lock()
 	p.turnDone = done
+	p.turnCancelled = false
+	p.turnError = nil
 	p.turnMu.Unlock()
 
 	cmd := map[string]interface{}{
@@ -365,12 +369,15 @@ func (p *Provider) routeEvent(event map[string]interface{}) {
 
 	case "agent_end":
 		p.updateStatus(func(s *agent.ProviderStatus) { s.State = "idle" })
+		p.turnMu.Lock()
+		turnErr := p.turnError
+		p.turnMu.Unlock()
 		// Do not emit a raw provider "response" or premature "done" status here.
 		// The route persists the accumulated draft and broadcasts the stored
 		// interaction as agent_response after Prompt returns. Keeping the frontend
 		// draft pane alive until that DB-backed response arrives avoids flicker and
 		// duplicate/unpersisted reply artifacts.
-		p.completeTurn(nil)
+		p.completeTurn(turnErr)
 
 	case "message_start", "message_update", "message_end":
 		p.routeMessageEvent(event)
@@ -397,9 +404,40 @@ func (p *Provider) routeEvent(event map[string]interface{}) {
 		}
 		p.events <- agent.Event{Type: "status", Data: data}
 
-	case "tool_call", "tool_result",
-		"tool_execution_start", "tool_execution_update", "tool_execution_end",
-		"turn_start", "turn_end", "queue_update", "auto_retry_start", "auto_retry_end", "session":
+	case "tool_execution_start":
+		toolName := firstString(event, "toolName", "tool_name")
+		args, _ := event["args"].(map[string]interface{})
+		command := firstString(args, "command", "cmd")
+		title := toolName
+		if command != "" {
+			title += " " + command
+		}
+		p.events <- agent.Event{Type: "status", Data: map[string]any{"type": "tool_call", "title": title, "tool_call_id": event["toolCallId"], "raw_input": args}}
+	case "tool_execution_update":
+		toolName := firstString(event, "toolName", "tool_name")
+		args, _ := event["args"].(map[string]interface{})
+		if command := firstString(args, "command", "cmd"); command != "" {
+			toolName += " " + command
+		}
+		p.events <- agent.Event{Type: "status", Data: map[string]any{"type": "tool_call_update", "title": toolName, "tool_call_id": event["toolCallId"], "partial_result": event["partialResult"]}}
+	case "tool_execution_end":
+		p.events <- agent.Event{Type: "status", Data: map[string]any{"type": "tool_result", "title": firstString(event, "toolName", "tool_name"), "tool_call_id": event["toolCallId"], "result": event["result"], "is_error": event["isError"], "duration_ms": event["durationMs"]}}
+	case "turn_end":
+		if message, ok := event["message"].(map[string]interface{}); ok && message["stopReason"] == "error" {
+			messageErr := firstString(message, "errorMessage")
+			if messageErr == "" {
+				messageErr = "Agent request failed"
+			}
+			p.turnMu.Lock()
+			p.turnError = fmt.Errorf("%s", messageErr)
+			p.turnMu.Unlock()
+			p.events <- agent.Event{Type: "error", Data: map[string]any{"error": messageErr}}
+			return
+		}
+		p.events <- agent.Event{Type: "status", Data: event}
+	case "turn_start":
+		p.events <- agent.Event{Type: "status", Data: event}
+	case "tool_call", "tool_result", "queue_update", "auto_retry_start", "auto_retry_end", "session":
 		p.events <- agent.Event{Type: "status", Data: event}
 
 	case "extension_ui_request":

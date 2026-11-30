@@ -3,9 +3,11 @@ package routes
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/rcarmo/vibes/internal/agent"
@@ -47,6 +49,36 @@ func postAgentMessage(t *testing.T, router http.Handler, body map[string]interfa
 		t.Fatalf("json response: %v", err)
 	}
 	return response
+}
+
+func TestSendAgentMessagePersistsProviderErrorOnce(t *testing.T) {
+	database, err := db.Open(t.TempDir() + "/test.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	registry := agent.NewRegistry()
+	registry.Register("pi", &providerRouteStub{id: "pi", status: agent.ProviderStatus{State: "idle", Model: "pi-model"}, events: make(chan agent.Event), promptErr: errors.New("fixture outage 400")})
+	router := chi.NewRouter()
+	router.Post("/agent/{id}/message", sendAgentMessage(registry, nil, database, sse.NewBroker()))
+	postAgentMessage(t, router, map[string]interface{}{"content": "fail", "backend_id": "pi"})
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		posts, queryErr := database.GetTimeline(10, nil)
+		if queryErr == nil && len(posts) == 2 {
+			var last db.InteractionData
+			if err := json.Unmarshal(posts[0].Data, &last); err != nil {
+				t.Fatal(err)
+			}
+			if last.Type != "agent_response" || last.Content != "Error: fixture outage 400" {
+				t.Fatalf("error post=%#v", last)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	posts, _ := database.GetTimeline(10, nil)
+	t.Fatalf("timeline=%#v", posts)
 }
 
 func TestSendAgentMessageStoresRootBackendProvenance(t *testing.T) {

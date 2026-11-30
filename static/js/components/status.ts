@@ -31,6 +31,8 @@ interface AgentStatusPayload {
     last_activity?: boolean;
     lastActivity?: boolean;
     turn_id?: string;
+    output?: string;
+    elapsed?: string;
 }
 
 interface ToolCallPayload {
@@ -68,6 +70,7 @@ interface AgentStatusProps {
     plan?: string | PreviewPayload | null;
     thought?: string | PreviewPayload | null;
     pendingRequest?: PendingAgentRequest | null;
+    toolOutput?: string;
     turnId?: string | null;
     steerQueued?: boolean;
     renderThinkingMarkdown?: (value: string) => string;
@@ -100,6 +103,7 @@ export function AgentStatus({
     plan,
     thought,
     pendingRequest,
+    toolOutput,
     turnId,
     steerQueued,
     renderThinkingMarkdown,
@@ -279,11 +283,17 @@ export function AgentStatus({
                 titleClass: 'thought',
                 panelKey: 'draft',
             })}
+            ${(toolOutput || status?.output) && html`
+                <div class="agent-thinking" aria-label="Tool output">
+                    <div class="agent-thinking-title" style="display:block"><span>Output</span></div>
+                    <div class="agent-thinking-body"><p>${toolOutput || status?.output}</p></div>
+                </div>
+            `}
             ${status && html`
                 <div class=${`agent-status${isLastActivity ? ' agent-status-last-activity' : ''}${status?.type === 'error' ? ' agent-status-error' : ''}`} style=${turnColor ? `--turn-color: ${turnColor};` : ''}>
                     ${turnColor && html`<span class=${dotClass} aria-hidden="true"></span>`}
                     ${status?.type === 'error' ? html`<span class="agent-status-error-icon" aria-hidden="true">⚠</span>` : (!isLastActivity && html`<div class="agent-status-spinner"></div>`)}
-                    <span class="agent-status-text">${content}</span>
+                    <span class="agent-status-text">${content}${status?.elapsed ? html` <span class="agent-status-elapsed">${status.elapsed}</span>` : null}</span>
                 </div>
             `}
         </div>

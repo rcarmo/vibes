@@ -377,6 +377,45 @@ func TestRouteThinkingResponseEmitsThinkingPayload(t *testing.T) {
 	}
 }
 
+func TestRouteToolExecutionEvents(t *testing.T) {
+	p := New(Config{Command: "pi"})
+	p.routeEvent(map[string]interface{}{"type": "tool_execution_start", "toolName": "bash", "toolCallId": "call-1", "args": map[string]interface{}{"command": "echo start"}})
+	start := <-p.events
+	startData := start.Data.(map[string]interface{})
+	if startData["type"] != "tool_call" || startData["title"] != "bash echo start" {
+		t.Fatalf("start=%#v", startData)
+	}
+	p.routeEvent(map[string]interface{}{"type": "tool_execution_update", "toolName": "bash", "toolCallId": "call-1", "args": map[string]interface{}{"command": "echo start"}, "partialResult": map[string]interface{}{"content": []interface{}{map[string]interface{}{"text": "start\n"}}}})
+	update := <-p.events
+	updateData := update.Data.(map[string]interface{})
+	if updateData["type"] != "tool_call_update" || updateData["partial_result"] == nil {
+		t.Fatalf("update=%#v", updateData)
+	}
+	p.routeEvent(map[string]interface{}{"type": "tool_execution_end", "toolName": "bash", "toolCallId": "call-1", "isError": false, "durationMs": 125.0})
+	end := <-p.events
+	endData := end.Data.(map[string]interface{})
+	if endData["type"] != "tool_result" || endData["tool_call_id"] != "call-1" {
+		t.Fatalf("end=%#v", endData)
+	}
+}
+
+func TestRouteFailedTurnCompletesPromptWithError(t *testing.T) {
+	p := New(Config{Command: "pi"})
+	done := make(chan error, 1)
+	p.turnMu.Lock()
+	p.turnDone = done
+	p.turnMu.Unlock()
+	p.routeEvent(map[string]interface{}{"type": "turn_end", "message": map[string]interface{}{"stopReason": "error", "errorMessage": "fixture outage 400"}})
+	event := <-p.events
+	if event.Type != "error" {
+		t.Fatalf("event=%s %#v", event.Type, event.Data)
+	}
+	p.routeEvent(map[string]interface{}{"type": "agent_end"})
+	if err := <-done; err == nil || err.Error() != "fixture outage 400" {
+		t.Fatalf("done error=%v", err)
+	}
+}
+
 func TestRouteStateResponseUpdatesContext(t *testing.T) {
 	p := New(Config{Command: "pi"})
 

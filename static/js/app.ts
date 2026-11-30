@@ -681,6 +681,9 @@ function App() {
     const [agentDraft, setAgentDraft] = useState({ text: '', totalLines: 0 });
     const [agentPlan, setAgentPlan] = useState('');
     const [agentThought, setAgentThought] = useState({ text: '', totalLines: 0 });
+    const [agentToolOutput, setAgentToolOutput] = useState('');
+    const agentToolOutputRef = useRef('');
+    const agentStatusStartedRef = useRef(0);
     const [pendingRequest, setPendingRequest] = useState(null);
     const [currentTurnId, setCurrentTurnId] = useState(null);
     const [steerQueuedTurnId, setSteerQueuedTurnId] = useState(null);
@@ -1273,6 +1276,9 @@ function App() {
         lastSilenceNoticeRef.current = 0;
         draftBufferRef.current = '';
         thoughtBufferRef.current = '';
+        agentToolOutputRef.current = '';
+        agentStatusStartedRef.current = 0;
+        setAgentToolOutput('');
         expandedPanelsRef.current = { draft: false, thought: false };
         pendingRequestRef.current = null;
         currentTurnIdRef.current = null;
@@ -1280,7 +1286,7 @@ function App() {
         setCurrentTurnId(null);
         setSteerQueuedTurnId(null);
 
-        // Show "Last activity" briefly then auto-clear
+        // Completed turns leave no transient activity pane.
         if (lastActivityTimerRef.current) {
             clearTimeout(lastActivityTimerRef.current);
             lastActivityTimerRef.current = null;
@@ -1294,20 +1300,8 @@ function App() {
             delete rest.lastActivity;
             return Object.keys(rest).length ? rest : null;
         });
-        const token = Date.now();
-        lastActivityTokenRef.current = token;
-        setAgentStatus((prev) => {
-            if (prev && prev.type && prev.type !== 'done' && prev.type !== 'error' && prev.type !== 'cancelled') return prev;
-            return { type: 'last_activity', last_activity: true, title: 'Last activity just now' };
-        });
-        lastActivityTimerRef.current = setTimeout(() => {
-            if (lastActivityTokenRef.current !== token) return;
-            setAgentStatus((prev) => {
-                if (!prev || !(prev.last_activity || prev.lastActivity)) return prev;
-                return null;
-            });
-            lastActivityTimerRef.current = null;
-        }, LAST_ACTIVITY_TTL_MS);
+        lastActivityTokenRef.current = 0;
+        setAgentStatus(null);
     }, [setCurrentTurnId, setSteerQueuedTurnId]);
 
     const setActiveTurn = useCallback((turnId) => {
@@ -1821,6 +1815,7 @@ function App() {
     const handleSseEvent = useCallback((eventType, data) => {
         const eventSessionId = data?.session_id || data?.data?.session_id;
         if (eventSessionId && eventSessionId !== sessionIdRef.current) return;
+        if (eventType === 'agent_status' && lastAgentResponseRef.current?.turnId === data?.turn_id) return;
         const turnId = data?.turn_id;
         if (data?.value && typeof data.value === 'object') data = { ...data.value, session_id: data.session_id, turn_id: data.turn_id, thread_id: data.thread_id, backend_id: data.backend_id };
 
@@ -1838,6 +1833,17 @@ function App() {
         updateAgentProfile(data);
         updateUserProfile(data);
 
+        if (eventType === 'agent_error') {
+            clearAgentRunState();
+            setAgentStatus(null);
+            setAgentDraft({ text: '', totalLines: 0 });
+            setAgentPlan('');
+            setAgentThought({ text: '', totalLines: 0 });
+            setPendingRequest(null);
+            loadPosts();
+            return;
+        }
+
         if (eventType === 'agent_session_update') {
             if (typeof data?.context_pct === 'number') {
                 setContextUsage((prev) => ({
@@ -1853,7 +1859,28 @@ function App() {
         }
 
         if (eventType === 'agent_status') {
+            if (data?.type === 'tool_call' && !agentStatusStartedRef.current) agentStatusStartedRef.current = Date.now();
+            if (agentStatusStartedRef.current && data) {
+                const seconds = Math.max(0, Math.floor((Date.now() - agentStatusStartedRef.current) / 1000));
+                data = { ...data, elapsed: seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : `${seconds}s` };
+            }
+            if ((data?.type === 'turn_start' || data?.type === 'turn_end') && agentToolOutputRef.current) {
+                data = { ...data, type: 'waiting', title: 'Waiting for model' };
+            }
+            if (data?.type === 'tool_result') {
+                data = { ...data, type: 'waiting', title: 'Waiting for model' };
+            }
+            if (data?.type === 'tool_call_update') {
+                const partial = data?.partial_result;
+                const output = Array.isArray(partial?.content)
+                    ? partial.content.map((block) => block?.text || '').join('')
+                    : String(partial?.text || partial?.output || '');
+                agentToolOutputRef.current = output;
+                setAgentToolOutput(output);
+                data = { ...data, type: 'tool_status', title: data.title || 'Tool', status: output || 'Working...', tool_output: output };
+            }
             if (data?.turn_id?.startsWith('compaction-')) setCompacting(data.type === 'thinking');
+            if (data?.type === 'tool_call') { agentToolOutputRef.current = ''; setAgentToolOutput(''); }
             if (data?.type === 'done' && data?.turn_id?.startsWith('compaction-')) setCompacting(false);
             if (typeof data?.context_pct === 'number') {
                 setContextUsage((prev) => ({
@@ -1912,6 +1939,9 @@ function App() {
                 setActiveTurn(turnId);
             }
             noteAgentActivity({ running: true, clearSilence: true });
+            setAgentStatus((prev) => prev?.type === 'tool_call' || prev?.type === 'tool_status'
+                ? prev
+                : { ...(prev || {}), type: 'thinking', title: 'Writing response' });
             if (data?.reset) {
                 draftBufferRef.current = '';
             }
@@ -1931,6 +1961,9 @@ function App() {
                 setActiveTurn(turnId);
             }
             noteAgentActivity({ running: true, clearSilence: true });
+            setAgentStatus((prev) => prev?.type === 'tool_call' || prev?.type === 'tool_status'
+                ? prev
+                : { ...(prev || {}), type: 'thinking', title: 'Writing response' });
             const text = data.text || '';
             const mode = data.mode || (data.kind === 'plan' ? 'replace' : 'append');
             const inferredTotal = Number.isFinite(data.total_lines)
@@ -2200,6 +2233,15 @@ function App() {
             sse.disconnect();
         };
     }, [loadPosts, handleSseEvent]);
+
+    useEffect(() => {
+        if (!isAgentRunningRef.current || !agentStatusStartedRef.current) return;
+        const timer = setInterval(() => {
+            const seconds = Math.max(0, Math.floor((Date.now() - agentStatusStartedRef.current) / 1000));
+            setAgentStatus((prev) => prev ? { ...prev, elapsed: seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : `${seconds}s` } : prev);
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [currentTurnId, agentStatus?.type]);
 
     // Adaptive backstop poller — SSE is the primary event source; this is
     // a safety net only. 15 s when a turn is active, 60 s when idle.
@@ -2501,6 +2543,7 @@ function App() {
                     plan=${agentPlan}
                     thought=${agentThought}
                     pendingRequest=${pendingRequest}
+                    toolOutput=${agentToolOutput}
                     turnId=${currentTurnId}
                     steerQueued=${Boolean(steerQueuedTurnId && (steerQueuedTurnId === (agentStatus?.turn_id || currentTurnId)))}
                     renderThinkingMarkdown=${renderThinkingMarkdown}
