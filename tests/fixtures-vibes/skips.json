@@ -3,12 +3,6 @@
   "fixturesVibes": "v0.3.0",
   "skips": [
     {
-      "id": "@ux-original-016",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime does not reach the fixture-model gated active-turn boundary required for queued FIFO delivery in any shared browser project.",
-      "issue": "https://github.com/rcarmo/vibes/issues/17"
-    },
-    {
       "id": "@ux-shared-009",
       "reason": "not-implemented",
       "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
