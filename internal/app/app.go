@@ -307,6 +307,11 @@ func New(cfg *config.Config) (*App, error) {
 	r.Get("/manifest.json", serveStaticFile(staticFS, "manifest.json", "application/manifest+json"))
 	r.Get("/icon-192.png", serveStaticFile(staticFS, "icon-192.png", "image/png"))
 	r.Get("/icon-512.png", serveStaticFile(staticFS, "icon-512.png", "image/png"))
+	r.Get("/apple-touch-icon-180x180.png", serveStaticFile(staticFS, "apple-touch-icon-180x180.png", "image/png"))
+	r.Get("/apple-touch-icon-167x167.png", serveStaticFile(staticFS, "apple-touch-icon-167x167.png", "image/png"))
+	r.Get("/apple-touch-icon-152x152.png", serveStaticFile(staticFS, "apple-touch-icon-152x152.png", "image/png"))
+	r.Get("/apple-touch-icon.png", serveStaticFile(staticFS, "apple-touch-icon.png", "image/png"))
+	r.Get("/favicon.ico", serveStaticFile(staticFS, "favicon.ico", "image/x-icon"))
 
 	// Avatars
 	r.Get("/avatar/{kind}", func(w http.ResponseWriter, r *http.Request) {

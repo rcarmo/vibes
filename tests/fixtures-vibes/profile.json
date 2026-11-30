@@ -45,7 +45,8 @@
     "@cap-theme-tint",
     "@cap-session-picker",
     "@cap-session-manage",
-    "@cap-settings-dialog"
+    "@cap-settings-dialog",
+    "@cap-svg-render"
   ],
   "skips": "skips.json",
   "keychain": {

@@ -9,18 +9,6 @@
       "issue": "https://github.com/rcarmo/vibes/issues/17"
     },
     {
-      "id": "@ux-shared-028",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime does not render a fixture-model hostile SVG reply, so the universal isolated-rendering safety contract cannot complete.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-shared-031",
-      "reason": "capability-absent",
-      "capability": "@cap-svg-render",
-      "detail": "The retained Go runtime has no isolated safe-SVG image preview surface or title-derived accessible image label."
-    },
-    {
       "id": "@ux-thoughts-001",
       "reason": "known-defect",
       "detail": "The retained Go runtime fails the @ux-thoughts-001 Classic compliance journey in a fresh deterministic fixture lifecycle.",
@@ -108,30 +96,6 @@
       "id": "@ux-original-012",
       "reason": "not-implemented",
       "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-original-029",
-      "reason": "capability-absent",
-      "capability": "@cap-svg-render",
-      "detail": "The retained Go runtime has no isolated SVG image preview surface."
-    },
-    {
-      "id": "@ux-pwa-003",
-      "reason": "known-defect",
-      "detail": "The retained Go manifest static icon bodies do not match their declared dimensions.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-pwa-004",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime does not serve the required sized Apple touch icon routes.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-pwa-005",
-      "reason": "known-defect",
-      "detail": "The retained Go favicon route does not return a compatible non-empty image.",
       "issue": "https://github.com/rcarmo/vibes/issues/19"
     },
     {

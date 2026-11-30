@@ -329,6 +329,37 @@ function decodeTextEntities(html) {
 /**
  * Render markdown and then linkify hashtags
  */
+function sanitizeSvg(svg: string): string | null {
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    if (doc.querySelector('parsererror') || doc.documentElement.localName !== 'svg') return null;
+    const banned = doc.querySelectorAll('script, foreignObject, iframe, object, embed, audio, video, image, use, style, link');
+    if (banned.length) return null;
+    for (const element of Array.from(doc.querySelectorAll('*'))) {
+        for (const attr of Array.from(element.attributes)) {
+            const name = attr.name.toLowerCase();
+            const value = attr.value.trim().toLowerCase();
+            if (name.startsWith('on') || name === 'href' || name === 'xlink:href' || value.includes('url(') || value.includes('javascript:')) return null;
+        }
+    }
+    return new XMLSerializer().serializeToString(doc.documentElement);
+}
+
+function renderSvgFences(text: string): { text: string; blocks: string[] } {
+    const blocks: string[] = [];
+    const rendered = text.replace(/```svg\s*\n([\s\S]*?)```/gi, (_match, source) => {
+        const safe = sanitizeSvg(String(source || '').trim());
+        if (!safe) {
+            blocks.push(`<pre><code>${String(source).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>`);
+            return `@@SVG_BLOCK_${blocks.length - 1}@@`;
+        }
+        const title = new DOMParser().parseFromString(safe, 'image/svg+xml').querySelector('title')?.textContent?.trim() || 'SVG image';
+        const uri = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(safe)))}`;
+        blocks.push(`<img class="rendered-svg" alt="${title.replace(/"/g, '&quot;')}" src="${uri}" /><pre><code>${String(source).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>`);
+        return `@@SVG_BLOCK_${blocks.length - 1}@@`;
+    });
+    return { text: rendered, blocks };
+}
+
 function renderMarkdown(text) {
     if (!text) return '';
 
@@ -338,10 +369,11 @@ function renderMarkdown(text) {
     // Decode HTML entities first (in case content has encoded entities)
     const decoded = decodeEntitiesDeep(stripped, 2);
     const normalized = normalizeHtmlCodeTags(decoded);
-    const escaped = normalized
+    const svgRendered = renderSvgFences(normalized);
+    const escaped = svgRendered.text
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
-    const safeHtml = restoreAllowedHtmlTags(escaped);
+    const safeHtml = escaped;
 
     // Render markdown to HTML (preserve escaped HTML)
     let html_content = marked.parse(safeHtml, { headerIds: false, mangle: false } as any) as unknown as string;
@@ -355,6 +387,7 @@ function renderMarkdown(text) {
 
     // Inject Mermaid blocks after markdown processing to avoid double-encoding
     html_content = injectMermaidBlocks(html_content, mermaidBlocks);
+    svgRendered.blocks.forEach((block, index) => { html_content = html_content.replaceAll(`@@SVG_BLOCK_${index}@@`, block); });
 
     return html_content;
 }
