@@ -9,36 +9,6 @@
       "issue": "https://github.com/rcarmo/vibes/issues/17"
     },
     {
-      "id": "@ux-thoughts-001",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime fails the @ux-thoughts-001 Classic compliance journey in a fresh deterministic fixture lifecycle.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-thoughts-002",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime fails the @ux-thoughts-002 Classic compliance journey in a fresh deterministic fixture lifecycle.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-thoughts-003",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime fails the @ux-thoughts-003 Classic compliance journey in a fresh deterministic fixture lifecycle.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-thoughts-004",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime fails the @ux-thoughts-004 Classic compliance journey in a fresh deterministic fixture lifecycle.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-thoughts-005",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime fails the @ux-thoughts-005 Classic compliance journey in a fresh deterministic fixture lifecycle.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
       "id": "@ux-shared-009",
       "reason": "not-implemented",
       "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
