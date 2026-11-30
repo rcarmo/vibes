@@ -679,7 +679,12 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 			if err != nil {
 				if errors.Is(err, agent.ErrCancelled) || errors.Is(err, context.Canceled) {
 					_ = database.MarkPromptReceiptUncertain(sessionID, requestID)
-					broker.Broadcast(sse.Event{Type: "agent_status", Data: map[string]interface{}{"type": "cancelled", "turn_id": admitted.TurnID, "thread_id": threadID, "session_id": sessionID}})
+					cancelData := map[string]interface{}{"type": "cancelled", "turn_id": admitted.TurnID, "thread_id": threadID, "session_id": sessionID}
+					if stored, storeErr := database.StoreTurnEvent(sessionID, threadID, admitted.TurnID, selectedAgentID, backendMeta.ThreadBackendGeneration, "agent_status", cancelData); storeErr == nil {
+						broker.Broadcast(sse.Event{ID: stored.Sequence, Type: stored.Type, Data: cancelData})
+					} else {
+						broker.Broadcast(sse.Event{Type: "agent_status", Data: cancelData})
+					}
 					dispatchNext()
 					return
 				}
@@ -691,7 +696,12 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 						broker.Broadcast(sse.Event{Type: "agent_response", Data: post})
 					}
 				}
-				broker.Broadcast(sse.Event{Type: "agent_error", Data: map[string]interface{}{"error": err.Error(), "thread_id": threadID, "turn_id": admitted.TurnID, "session_id": sessionID}})
+				errData := map[string]interface{}{"type": "failed", "error": err.Error(), "thread_id": threadID, "turn_id": admitted.TurnID, "session_id": sessionID}
+				if stored, storeErr := database.StoreTurnEvent(sessionID, threadID, admitted.TurnID, selectedAgentID, backendMeta.ThreadBackendGeneration, "agent_error", errData); storeErr == nil {
+					broker.Broadcast(sse.Event{ID: stored.Sequence, Type: stored.Type, Data: errData})
+				} else {
+					broker.Broadcast(sse.Event{Type: "agent_error", Data: errData})
+				}
 				dispatchNext()
 				return
 			}
@@ -736,6 +746,10 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 			completed, _ := json.Marshal(map[string]any{"id": postID, "thread_id": threadID, "turn_id": admitted.TurnID, "response_id": respID, "status": "completed", "client_request_id": requestID})
 			if err := database.ConfirmPromptReceipt(sessionID, requestID, completed); err != nil {
 				_ = database.MarkPromptReceiptUncertain(sessionID, requestID)
+			}
+			doneData := map[string]any{"type": "done", "turn_id": admitted.TurnID, "thread_id": threadID, "session_id": sessionID}
+			if stored, storeErr := database.StoreTurnEvent(sessionID, threadID, admitted.TurnID, selectedAgentID, backendMeta.ThreadBackendGeneration, "agent_status", doneData); storeErr == nil {
+				broker.Broadcast(sse.Event{ID: stored.Sequence, Type: stored.Type, Data: doneData})
 			}
 			broker.Broadcast(sse.Event{Type: "agent_response", Data: post})
 			dispatchNext()

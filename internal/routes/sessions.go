@@ -244,7 +244,7 @@ func projectExecutionEvent(event db.TurnEvent) executionEvent {
 			out.Details[key] = value
 		}
 	}
-	for _, key := range []string{"type", "title", "status", "tool_call_id", "kind", "mode"} {
+	for _, key := range []string{"type", "title", "status", "tool_call_id", "request_id", "id", "kind", "mode"} {
 		copyText(key)
 	}
 	for _, key := range []string{"is_error"} {

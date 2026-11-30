@@ -86,6 +86,11 @@ export function projectExecutionTurns(events: ExecutionEvent[]): TimingTurn[] {
             const requestId = detailString(event, 'request_id') || id || `approval-${event.sequence}`;
             turn.approvals.push({ index: event.sequence, requested: at as number, status: 'pending', tool: requestId });
         }
+        if (event.type === 'agent_request_timeout') {
+            const requestId = detailString(event, 'request_id') || detailString(event, 'id');
+            const approval = [...turn.approvals].reverse().find((candidate) => candidate.status === 'pending' && (!requestId || candidate.tool === requestId));
+            if (approval) { approval.resolved = at; approval.status = 'expired'; }
+        }
     }
     return [...turns.values()].sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity));
 }
