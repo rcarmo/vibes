@@ -603,9 +603,9 @@ func (p *Provider) routeSessionUpdate(paramsRaw json.RawMessage) {
 			}
 		}
 	case "tool_call":
-		p.events <- agent.Event{Type: "status", Data: map[string]interface{}{"type": "tool_call", "title": stringFromRaw(update["title"])}}
+		p.events <- agent.Event{Type: "status", Data: map[string]interface{}{"type": "tool_call", "title": stringFromRaw(update["title"]), "tool_call_id": stringFromRaw(update["toolCallId"])}}
 	case "tool_call_update":
-		p.events <- agent.Event{Type: "status", Data: map[string]interface{}{"type": "tool_status", "title": stringFromRaw(update["title"]), "status": stringFromRaw(update["status"])}}
+		p.events <- agent.Event{Type: "status", Data: map[string]interface{}{"type": "tool_status", "title": stringFromRaw(update["title"]), "status": stringFromRaw(update["status"]), "tool_call_id": stringFromRaw(update["toolCallId"])}}
 	case "plan":
 		p.events <- agent.Event{Type: "plan", Data: safeSessionUpdateEvent(kind, updateMap)}
 	}

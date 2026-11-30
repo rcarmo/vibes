@@ -47,6 +47,7 @@ type PostProps = {
     onMessageRef?: (id: string) => void;
     onScrollToMessage?: (id: string) => void;
     onOpenAttachmentPreview?: (id: any) => void;
+    onOpenExecution?: (post: TimelinePost) => void;
     agentName?: string;
     agentAvatarUrl?: string | null;
     userName?: string;
@@ -71,6 +72,7 @@ type TimelineProps = {
     onMessageRef?: (id: string) => void;
     onScrollToMessage?: (id: string) => void;
     onOpenAttachmentPreview?: (id: any) => void;
+    onOpenExecution?: (post: TimelinePost) => void;
     emptyMessage?: string;
     timelineRef?: any;
     agents?: Record<string, any>;
@@ -469,6 +471,7 @@ function Post({
     onMessageRef,
     onScrollToMessage,
     onOpenAttachmentPreview,
+    onOpenExecution,
     agentName,
     agentAvatarUrl,
     userName,
@@ -721,6 +724,11 @@ function Post({
                                 <svg viewBox="0 0 24 24"><path d="M14.59 2.59c-.38-.38-.89-.59-1.42-.59H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8.83c0-.53-.21-1.04-.59-1.41l-4.82-4.83zM15 18H9v-2h6v2zm0-4H9v-2h6v2zm-2-6V3.5L18.5 9H13z"/></svg>
                                 Copy as markdown
                             </button>
+                            ${isAgent && data.turn_id && onOpenExecution && html`
+                                <button onClick=${(event) => { event.stopPropagation(); onOpenExecution(post); setMenuOpen(false); }}>
+                                    Execution
+                                </button>
+                            `}
                             ${onMessageRef && html`
                                 <button onClick=${handleReply}>
                                     <svg viewBox="0 0 24 24"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
@@ -912,6 +920,7 @@ export function Timeline({
     onMessageRef,
     onScrollToMessage,
     onOpenAttachmentPreview,
+    onOpenExecution,
     emptyMessage,
     timelineRef,
     agents,
@@ -1030,6 +1039,7 @@ export function Timeline({
                         onScrollToMessage=${onScrollToMessage}
                         onDelete=${onDeletePost}
                         onOpenAttachmentPreview=${onOpenAttachmentPreview}
+                        onOpenExecution=${onOpenExecution}
                         renderMarkdown=${renderMarkdown}
                         renderMermaidDiagrams=${renderMermaidDiagrams}
                         getAvatarInfo=${getAvatarInfo}

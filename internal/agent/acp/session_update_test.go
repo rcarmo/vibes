@@ -37,6 +37,7 @@ func TestRouteSessionUpdateEmitsSessionUpdateAndTypedStatus(t *testing.T) {
 			"sessionUpdate": "tool_call_update",
 			"title":         "Read file",
 			"status":        "Running",
+			"toolCallId":    "call-7",
 			"percent":       50.0,
 		},
 	}
@@ -56,7 +57,7 @@ func TestRouteSessionUpdateEmitsSessionUpdateAndTypedStatus(t *testing.T) {
 		t.Fatalf("second event = %#v", second)
 	}
 	status, ok := second.Data.(map[string]interface{})
-	if !ok || status["type"] != "tool_status" || status["title"] != "Read file" || status["status"] != "Running" {
+	if !ok || status["type"] != "tool_status" || status["title"] != "Read file" || status["status"] != "Running" || status["tool_call_id"] != "call-7" {
 		t.Fatalf("status event data = %#v", second.Data)
 	}
 }

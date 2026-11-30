@@ -1765,6 +1765,24 @@ body {
 .plan-sidebar [role="textbox"] { width: 100%; height: 100%; min-height: 100%; white-space: pre-wrap; box-sizing: border-box; padding: 14px; background: var(--bg-primary); color: var(--text-primary); font: 14px/1.5 var(--font-mono, monospace); outline: none; }
 .plan-sidebar footer { border-top: 1px solid var(--border-color); border-bottom: 0; justify-content: flex-end; }
 
+.execution-timeline { position: fixed; inset: 8vh 4vw auto auto; z-index: 1250; width: min(820px, 92vw); max-height: 84vh; display: flex; flex-direction: column; border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-secondary); box-shadow: 0 18px 60px rgba(0,0,0,.4); }
+.execution-timeline > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--border-color); }
+.execution-timeline > header > div { display: flex; align-items: center; gap: 8px; }
+.execution-scroll { overflow: auto; padding: 12px; }
+.execution-turn + .execution-turn { margin-top: 14px; }
+.execution-turn h3 { display: flex; justify-content: space-between; margin: 0 0 8px; font-size: var(--font-size-sm); }
+.execution-turn h3 small { color: var(--text-secondary); font-weight: 400; }
+.execution-timing-svg { overflow-x: auto; }
+.execution-timing-svg svg { display: block; min-width: 100%; }
+.execution-timing-label { fill: var(--text-secondary); font-size: 11px; }
+.execution-timing-bar { fill: var(--accent-color); }
+.execution-timing-bar.failed { fill: var(--danger-color, #ef4444); }
+.execution-events { margin: 8px 0 0; padding: 0; list-style: none; }
+.execution-events li { display: grid; grid-template-columns: 50px minmax(0,1fr) auto; gap: 8px; padding: 4px 0; font-size: var(--font-size-xs); border-top: 1px solid var(--border-color); }
+.execution-events time { color: var(--text-secondary); }
+.execution-more { display: block; margin: 12px auto 0; }
+.execution-error, .execution-empty { color: var(--text-secondary); padding: 8px 14px; }
+
 .timeline-quick-actions {
     position: fixed;
     inset: 18vh auto auto 50%;

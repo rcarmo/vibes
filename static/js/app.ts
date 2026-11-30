@@ -5,6 +5,7 @@ import { ComposeBox } from './components/compose-box.ts';
 import { Timeline } from './components/timeline.ts';
 import { TimelineQuickActions } from './components/timeline-quick-actions.ts';
 import { PlanSidebar } from './components/plan-sidebar.ts';
+import { ExecutionTimeline } from './components/execution-timeline.ts';
 import { AgentStatus, AgentRequestModal, ConnectionStatus } from './components/status.ts';
 import { WorkspaceExplorer } from './components/workspace-explorer.ts';
 import { WorkspaceEditor } from './components/editor.ts';
@@ -741,6 +742,7 @@ function App() {
     const [removingPostIds, setRemovingPostIds] = useState(() => new Set());
     const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
     const [planOpen, setPlanOpen] = useState(false);
+    const [executionTurn, setExecutionTurn] = useState(null as { turnId: string; threadId?: number } | null);
     const [zenMode, setZenMode] = useState(false);
     const [workspaceOpen, setWorkspaceOpen] = useState(() => {
         if (typeof window === 'undefined') return true;
@@ -2709,6 +2711,7 @@ function App() {
                     onPostClick=${undefined}
                     onDeletePost=${handleDeletePost}
                     onOpenAttachmentPreview=${handleOpenAttachmentPreview}
+                    onOpenExecution=${(post) => setExecutionTurn({ turnId: String(post.data?.turn_id || ''), threadId: Number(post.data?.thread_id) || undefined })}
                     emptyMessage=${currentHashtag ? `No posts with #${currentHashtag}` : searchQuery ? `No results for "${searchQuery}"` : undefined}
                     agents=${agents}
                     user=${userProfile}
@@ -2723,6 +2726,12 @@ function App() {
                     formatTime=${formatTime}
                     formatCount=${formatCount}
                 />
+                ${executionTurn && html`<${ExecutionTimeline}
+                    sessionId=${sessionId}
+                    turnId=${executionTurn.turnId}
+                    threadId=${executionTurn.threadId}
+                    onClose=${() => setExecutionTurn(null)}
+                />`}
                 ${btwSession && html`<section class="btw-panel" aria-label="Side conversation BTW">
                     <div><strong>Question</strong><span>${btwSession.status === 'running' ? 'Thinking…' : btwSession.error ? 'Error' : 'Done'}</span></div>
                     <div class="btw-question">${btwSession.question}</div>
