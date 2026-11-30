@@ -1042,6 +1042,35 @@ body {
     color: var(--danger-color);
 }
 
+.editor-conflict-actions {
+    display: inline-flex;
+    gap: 6px;
+    margin-left: 8px;
+}
+
+.editor-conflict-actions button {
+    padding: 3px 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+.editor-conflict-dialog {
+    position: fixed;
+    z-index: 10000;
+    inset: 20% 20%;
+    overflow: auto;
+    white-space: pre-wrap;
+    padding: 16px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    box-shadow: 0 12px 40px rgb(0 0 0 / 35%);
+}
+
 .editor-status-row {
     display: flex;
     align-items: center;

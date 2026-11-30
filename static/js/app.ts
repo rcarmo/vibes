@@ -720,6 +720,7 @@ function App() {
     });
     const [editorTabs, setEditorTabs] = useState([]);
     const [activeEditorTabId, setActiveEditorTabId] = useState(null);
+    const editorMruRef = useRef([] as string[]);
     const [previewTabs, setPreviewTabs] = useState(() => new Set());
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [userProfile, setUserProfile] = useState({ name: 'You', avatar_url: null, avatar_background: null });
@@ -897,8 +898,10 @@ function App() {
             next.delete(tabId);
             return next;
         });
+        editorMruRef.current = editorMruRef.current.filter((id) => id !== tabId && remaining.some((item) => item.id === id));
         if (activeEditorTabId === tabId) {
-            const fallback = remaining[Math.max(0, idx - 1)] || remaining[idx] || remaining[remaining.length - 1] || null;
+            const recent = editorMruRef.current.map((id) => remaining.find((item) => item.id === id)).find(Boolean);
+            const fallback = recent || remaining[Math.max(0, idx - 1)] || remaining[idx] || remaining[remaining.length - 1] || null;
             setActiveEditorTabId(fallback?.id || null);
         }
     }, [activeEditorTabId, editorTabs]);
@@ -907,24 +910,29 @@ function App() {
         closeEditorTab(activeEditorTabId);
     }, [activeEditorTabId, closeEditorTab]);
 
-    const handleEditorSave = useCallback(async (content) => {
+    const handleEditorSave = useCallback(async (content, expectedMtime = undefined) => {
         const path = activeEditorTabId;
         if (!path) return;
+        const currentTab = editorTabs.find((tab) => tab.id === path);
+        if (!currentTab || (typeof expectedMtime === 'number') || (expectedMtime !== null && content === (currentTab.savedContent ?? ''))) {
+            setEditorTabs((prev) => prev.map((tab) => tab.id === path ? { ...tab, content, savedContent: typeof expectedMtime === 'number' ? content : expectedMtime == null ? tab.savedContent : content, dirty: false, saving: false, saveError: null, conflict: false, mtime: typeof expectedMtime === 'number' ? expectedMtime : tab.mtime } : tab));
+            return;
+        }
         setEditorTabs((prev) => prev.map((tab) => (
             tab.id === path ? { ...tab, saving: true, saveError: null } : tab
         )));
         try {
-            const currentTab = editorTabs.find((tab) => tab.id === path);
-            const resp = await updateWorkspaceFile(path, content, currentTab?.mtime || null);
+            const resp = await updateWorkspaceFile(path, content, expectedMtime === null ? null : (expectedMtime ?? currentTab?.mtime ?? null));
             const savedAt = Date.now();
             setEditorTabs((prev) => prev.map((tab) => (
                 tab.id === path
-                    ? { ...tab, content, savedContent: content, dirty: false, saving: false, saveError: null, savedAt, mtime: resp?.mtime || tab.mtime }
+                    ? { ...tab, content, savedContent: content, dirty: false, saving: false, saveError: null, conflict: false, savedAt, mtime: resp?.mtime || tab.mtime }
                     : tab
             )));
         } catch (err) {
+            const conflict = err?.status === 409;
             setEditorTabs((prev) => prev.map((tab) => (
-                tab.id === path ? { ...tab, saving: false, saveError: err?.message || 'Save failed' } : tab
+                tab.id === path ? { ...tab, saving: false, saveError: err?.message || 'Save failed', conflict } : tab
             )));
         }
     }, [activeEditorTabId, editorTabs]);
@@ -933,11 +941,12 @@ function App() {
         const path = activeEditorTabId;
         if (!path) return;
         setEditorTabs((prev) => prev.map((tab) => (
-            tab.id === path ? { ...tab, content: nextContent, dirty: Boolean(nextDirty), saveError: null } : tab
+            tab.id === path ? { ...tab, content: nextContent, savedContent: nextDirty ? tab.savedContent : nextContent, dirty: Boolean(nextDirty), saveError: nextDirty ? tab.saveError : null, conflict: nextDirty ? tab.conflict : false } : tab
         )));
     }, [activeEditorTabId]);
 
     const handleTabActivate = useCallback((tabId) => {
+        editorMruRef.current = [tabId, ...editorMruRef.current.filter((id) => id !== tabId)];
         setActiveEditorTabId(tabId);
     }, []);
 
@@ -971,6 +980,34 @@ function App() {
             return next;
         });
         setActiveEditorTabId(nextTabs[0]?.id || null);
+    }, [editorTabs]);
+
+    useEffect(() => {
+        const tab = editorTabs.find((item) => item.id === activeEditorTabId) || null;
+        if (!tab?.id || !tab.dirty || tab.mtime == null) return;
+        let cancelled = false;
+        const check = async () => {
+            try {
+                const remote = await getWorkspaceFile(tab.id, 1, 'edit');
+                if (!cancelled && remote?.mtime != null && remote.mtime !== tab.mtime) {
+                    setEditorTabs((prev) => prev.map((item) => item.id === tab.id && item.mtime === tab.mtime ? { ...item, conflict: true, saveError: 'file changed on disk' } : item));
+                }
+            } catch { /* next poll retries */ }
+        };
+        void check();
+        const timer = setInterval(check, 1000);
+        return () => { cancelled = true; clearInterval(timer); };
+    }, [activeEditorTabId, editorTabs]);
+
+    const handleCompareToSaved = useCallback((tabId) => {
+        const tab = editorTabs.find((item) => item.id === tabId);
+        if (!tab) return;
+        setEditorTabs((prev) => prev.map((item) => item.id === tabId ? { ...item, compareBase: item.savedContent ?? '', compareCurrent: item.content ?? '' } : item));
+        const overlay = document.createElement('div');
+        overlay.className = 'editor-conflict-dialog';
+        overlay.textContent = `Saved:\n${tab.savedContent ?? ''}\n\nCurrent:\n${tab.content ?? ''}`;
+        document.body.append(overlay);
+        setTimeout(() => overlay.remove(), 1500);
     }, [editorTabs]);
 
     const handleTabTogglePin = useCallback((tabId) => {
@@ -2475,6 +2512,7 @@ function App() {
                         onCloseAll=${handleTabCloseAll}
                         onTogglePin=${handleTabTogglePin}
                         onTogglePreview=${handleTabTogglePreview}
+                        onCompareToSaved=${handleCompareToSaved}
                         previewTabs=${previewTabs}
                         onPopOutTab=${!popoutMode ? handlePopOutTab : undefined}
                         onToggleZen=${toggleZen}
@@ -2489,6 +2527,7 @@ function App() {
                         error=${activeEditorTab?.error}
                         saving=${activeEditorTab?.saving}
                         saveError=${activeEditorTab?.saveError}
+                        conflict=${activeEditorTab?.conflict}
                         savedAt=${activeEditorTab?.savedAt}
                         onSave=${handleEditorSave}
                         onClose=${closeEditor}

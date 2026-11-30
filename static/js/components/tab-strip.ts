@@ -29,6 +29,7 @@ export interface TabStripProps {
     onCloseAll?: () => void;
     onTogglePin?: (id: string) => void;
     onTogglePreview?: (id: string) => void;
+    onCompareToSaved?: (id: string) => void;
     previewTabs?: Set<string>;
     onPopOutTab?: (id: string, label?: string) => void;
     onToggleDock?: () => void;
@@ -88,6 +89,7 @@ export function TabStrip({
     onCloseAll,
     onTogglePin,
     onTogglePreview,
+    onCompareToSaved,
     previewTabs,
     onPopOutTab,
     onToggleDock,
@@ -155,11 +157,12 @@ export function TabStrip({
 
     // Middle-click closes immediately so the tab never becomes active.
     const handleTabMouseDown = useCallback((event: MouseEvent, id: string) => {
+        if (event.button === 0) onActivate?.(id);
         if (event.button === 1) {
             event.preventDefault();
             onClose?.(id);
         }
-    }, [onClose]);
+    }, [onActivate, onClose]);
 
     const handleTabClick = useCallback((event: MouseEvent, id: string) => {
         if (event.defaultPrevented) return;
@@ -269,6 +272,9 @@ export function TabStrip({
                 <button onClick=${() => { onClose?.(contextMenu.id); setContextMenu(null); }}>Close</button>
                 <button onClick=${() => { onCloseOthers?.(contextMenu.id); setContextMenu(null); }}>Close Others</button>
                 <button onClick=${() => { onCloseAll?.(); setContextMenu(null); }}>Close All</button>
+                ${onCompareToSaved && contextMenuTab?.dirty && html`
+                    <button onClick=${() => { onCompareToSaved(contextMenu.id); setContextMenu(null); }}>Compare to Saved</button>
+                `}
                 <hr />
                 <button onClick=${() => { onTogglePin?.(contextMenu.id); setContextMenu(null); }}>
                     ${contextMenuTab?.pinned ? 'Unpin' : 'Pin'}

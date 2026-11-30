@@ -79,8 +79,9 @@ interface WorkspaceEditorProps {
     error?: string | null;
     saving?: boolean;
     saveError?: string | null;
+    conflict?: boolean;
     savedAt?: unknown;
-    onSave?: (content: string) => void;
+    onSave?: (content: string, expectedMtime?: number | null) => void;
     onClose?: () => void;
     onChange?: (content: string, dirty: boolean) => void;
     showPreview?: boolean;
@@ -171,6 +172,7 @@ export function WorkspaceEditor({
     error,
     saving,
     saveError,
+    conflict,
     savedAt,
     onSave,
     onClose,
@@ -482,13 +484,43 @@ export function WorkspaceEditor({
             <div class="editor-body${loading || error ? ' disabled' : ''}">
                 <div class="editor-codemirror" ref=${hostRef}></div>
             </div>
-            ${saveError && html`<div class="editor-error">${saveError}</div>`}
-            ${!saveError && !error && html`
+            ${saveError && html`<div class="editor-error">
+                ${conflict ? 'File changed on disk' : `Save failed: ${saveError}`}
+                ${conflict && html`<span class="editor-conflict-actions">
+                    <button onClick=${async () => {
+                        const remote = await fetch(`/workspace/file?path=${encodeURIComponent(path || '')}`).then((r) => r.json());
+                        const next = remote.text || '';
+                        viewRef.current?.dispatch({ changes: { from: 0, to: viewRef.current.state.doc.length, insert: next } });
+                        initialContentRef.current = next;
+                        setDirty(false);
+                        onChange?.(next, false);
+                        onSave?.(next, remote.mtime);
+                    }}>Reload</button>
+                    <button onClick=${() => onSave?.(viewRef.current?.state.doc.toString() || content || '', null)}>Overwrite</button>
+                    <button onClick=${async () => {
+                        const source = path || 'file';
+                        const dot = source.lastIndexOf('.');
+                        const copyPath = dot > source.lastIndexOf('/') ? `${source.slice(0, dot)}-copy${source.slice(dot)}` : `${source}-copy`;
+                        await fetch('/workspace/file', {
+                        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ path: copyPath, content: viewRef.current?.state.doc.toString() || content || '' }),
+                        });
+                    }}>Save copy</button>
+                </span>`}
+            </div>`}
+            ${!error && html`
                 <div class="editor-status editor-status-row">
                     <span class="editor-status-text">
                         ${saving ? 'Saving…' : dirty ? 'Unsaved changes' : savedAt ? 'All changes saved' : 'Ready'}
                     </span>
                     <div class="editor-status-actions">
+                        <button
+                            type="button"
+                            class="editor-status-button"
+                            onClick=${() => handleSaveRef.current()}
+                            disabled=${saving || loading}
+                            aria-label="Save"
+                        >Save</button>
                         <button
                             class=${`editor-status-button${showWhitespace ? ' active' : ''}`}
                             onClick=${handleToggleWhitespace}

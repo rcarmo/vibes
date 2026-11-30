@@ -37,7 +37,10 @@ export async function request<T = any>(url: string, options: RequestOptions = {}
 
     if (!response.ok) {
         const error = await readJsonError(response, 'Unknown error');
-        throw new Error(errorMessage(error, `HTTP ${response.status}`));
+        const failure = new Error(errorMessage(error, `HTTP ${response.status}`)) as ApiError;
+        failure.status = response.status;
+        failure.code = error?.code;
+        throw failure;
     }
 
     if (response.status === 204) return {} as T;
