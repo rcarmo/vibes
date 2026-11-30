@@ -354,8 +354,8 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 					return
 				}
 				broker.Broadcast(sse.Event{Type: "agent_response", Data: eventData})
-				if cmd.UIOnly && cmd.Payload != nil {
-					broker.Broadcast(sse.Event{Type: "ui_theme", Data: cmd.Payload})
+				if cmd.Payload != nil {
+					broker.Broadcast(sse.Event{Type: "agents_changed", Data: cmd.Payload})
 				}
 				jsonResp(w, map[string]interface{}{
 					"id":      postID,
@@ -756,6 +756,11 @@ func storeLocalAgentResponse(database *db.DB, cmd *SlashCommandResult, registry 
 		"id":        interaction.ID,
 		"timestamp": interaction.Timestamp,
 		"data":      interaction.Data,
+	}
+	if cmd.Payload != nil {
+		for key, value := range cmd.Payload {
+			eventData[key] = value
+		}
 	}
 	if cmd.UserName != "" {
 		eventData["user_name"] = cmd.UserName

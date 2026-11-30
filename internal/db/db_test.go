@@ -17,6 +17,32 @@ func tempDB(t *testing.T) *DB {
 	return db
 }
 
+func TestAgentProfileVersion(t *testing.T) {
+	db := tempDB(t)
+	first := AgentProfile{AvatarURL: "data:image/png;base64,AAA="}
+	if err := db.SetAgentProfile(first); err != nil {
+		t.Fatal(err)
+	}
+	got, err := db.GetAgentProfile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != 1 || got.AvatarURL != first.AvatarURL {
+		t.Fatalf("first profile = %+v", got)
+	}
+	first.AvatarURL = "data:image/png;base64,BBB="
+	if err := db.SetAgentProfile(first); err != nil {
+		t.Fatal(err)
+	}
+	got, err = db.GetAgentProfile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != 2 || got.AvatarURL != first.AvatarURL {
+		t.Fatalf("second profile = %+v", got)
+	}
+}
+
 func TestOpenAndMigrate(t *testing.T) {
 	db := tempDB(t)
 	if db == nil {

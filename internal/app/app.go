@@ -1,14 +1,19 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"log/slog"
 	"net/http"
 	"net/http/pprof"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -239,6 +244,10 @@ func New(cfg *config.Config) (*App, error) {
 			})
 		}
 
+		agentProfile, err := database.GetAgentProfile()
+		if err != nil {
+			slog.Warn("failed to load agent profile", "error", err)
+		}
 		for _, id := range ids {
 			p, _ := agentRegistry.Get(id)
 			s := p.Status()
@@ -250,11 +259,12 @@ func New(cfg *config.Config) (*App, error) {
 				}
 			}
 			agents = append(agents, map[string]interface{}{
-				"id":      id,
-				"status":  s.State,
-				"model":   s.Model,
-				"active":  id == agentRegistry.Active(),
-				"actions": agentActions,
+				"id":         id,
+				"status":     s.State,
+				"model":      s.Model,
+				"active":     id == agentRegistry.Active(),
+				"avatar_url": agentProfile.AvatarURL,
+				"actions":    agentActions,
 			})
 		}
 
@@ -306,7 +316,44 @@ func New(cfg *config.Config) (*App, error) {
 	r.Handle("/static/*", http.StripPrefix("/static/", fileServer))
 	r.Get("/", serveStaticFile(staticFS, "index.html", "text/html; charset=utf-8"))
 	r.Get("/index.html", serveStaticFile(staticFS, "index.html", "text/html; charset=utf-8"))
-	r.Get("/manifest.json", serveStaticFile(staticFS, "manifest.json", "application/manifest+json"))
+	r.Get("/manifest.json", func(w http.ResponseWriter, r *http.Request) {
+		profile, err := database.GetAgentProfile()
+		if err != nil || profile.AvatarURL == "" {
+			serveStaticFile(staticFS, "manifest.json", "application/manifest+json")(w, r)
+			return
+		}
+		version := strconv.FormatInt(profile.Version, 10)
+		icons := []map[string]string{
+			{"src": "/pwa/avatar/192.png?v=" + version, "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+			{"src": "/pwa/avatar/512.png?v=" + version, "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+		}
+		w.Header().Set("Content-Type", "application/manifest+json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"name": "Vibes", "short_name": "Vibes", "description": "Slack-like interface for coding agents", "start_url": "/", "display": "standalone", "display_override": []string{"window-controls-overlay"}, "background_color": "#000000", "theme_color": "#1d9bf0", "color_scheme": "dark light", "icons": icons})
+	})
+	r.Get("/pwa/avatar/{size}.png", func(w http.ResponseWriter, r *http.Request) {
+		profile, err := database.GetAgentProfile()
+		if err != nil || profile.AvatarURL == "" {
+			http.NotFound(w, r)
+			return
+		}
+		size := chi.URLParam(r, "size")
+		if size != "192" && size != "512" {
+			http.NotFound(w, r)
+			return
+		}
+		pixels, err := decodePNGDataURL(profile.AvatarURL)
+		if err != nil {
+			http.Error(w, "invalid avatar", http.StatusUnprocessableEntity)
+			return
+		}
+		data, err := resizePNG(pixels, size)
+		if err != nil {
+			http.Error(w, "invalid avatar image", http.StatusUnprocessableEntity)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(data)
+	})
 	r.Get("/icon-192.png", serveStaticFile(staticFS, "icon-192.png", "image/png"))
 	r.Get("/icon-512.png", serveStaticFile(staticFS, "icon-512.png", "image/png"))
 	r.Get("/apple-touch-icon-180x180.png", serveStaticFile(staticFS, "apple-touch-icon-180x180.png", "image/png"))
@@ -495,6 +542,39 @@ func (app *App) forwardAgentEvents(ctx context.Context, turnMgr *routes.TurnMana
 			}
 		}(p)
 	}
+}
+
+func decodePNGDataURL(value string) ([]byte, error) {
+	const prefix = "data:image/png;base64,"
+	if !strings.HasPrefix(value, prefix) {
+		return nil, fmt.Errorf("avatar is not a PNG data URL")
+	}
+	return base64.StdEncoding.DecodeString(strings.TrimPrefix(value, prefix))
+}
+
+func resizePNG(data []byte, size string) ([]byte, error) {
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	width, err := strconv.Atoi(size)
+	if err != nil {
+		return nil, err
+	}
+	out := image.NewRGBA(image.Rect(0, 0, width, width))
+	bounds := src.Bounds()
+	for y := 0; y < width; y++ {
+		sy := bounds.Min.Y + y*bounds.Dy()/width
+		for x := 0; x < width; x++ {
+			sx := bounds.Min.X + x*bounds.Dx()/width
+			out.Set(x, y, src.At(sx, sy))
+		}
+	}
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, out); err != nil {
+		return nil, err
+	}
+	return encoded.Bytes(), nil
 }
 
 func corsMiddleware(next http.Handler) http.Handler {

@@ -60,6 +60,7 @@ func builtinCommands() []SlashCommand {
 		{Name: "/steer", Description: "Send mid-turn steering guidance", Category: "agent"},
 		{Name: "/user-name", Description: "Show or set your display name", Category: "profile"},
 		{Name: "/user-avatar", Description: "Show or set your avatar URL", Category: "profile"},
+		{Name: "/agent-avatar", Description: "Show, set, or clear the agent avatar URL", Category: "profile"},
 		{Name: "/user-github", Description: "Set name/avatar from GitHub profile", Category: "profile"},
 		{Name: "/btw", Description: "Ask a side question", Category: "agent"},
 		{Name: "/commands", Description: "List all slash commands", Category: "system"},
@@ -306,6 +307,38 @@ func HandleSlashCommand(msg string, env SlashCommandEnv) (*SlashCommandResult, b
 		result.UserName = profile.Name
 		result.UserAvatar = profile.AvatarURL
 		result.UserAvatarBackground = profile.AvatarBackground
+		return result, true
+
+	case startsWith(msg, "/agent-avatar"):
+		if env.DB == nil {
+			result.Message = "Agent profile storage is unavailable."
+			return result, true
+		}
+		profile, err := env.DB.GetAgentProfile()
+		if err != nil {
+			result.Message = "Failed to load agent profile: " + err.Error()
+			return result, true
+		}
+		arg := strings.TrimSpace(msg[len("/agent-avatar"):])
+		if arg == "clear" {
+			profile.AvatarURL = ""
+		} else if arg != "" {
+			profile.AvatarURL = arg
+		} else {
+			if profile.AvatarURL == "" {
+				result.Message = "Agent avatar is not set."
+			} else {
+				result.Message = "Current agent avatar: `" + profile.AvatarURL + "`"
+			}
+			return result, true
+		}
+		if err := env.DB.SetAgentProfile(profile); err != nil {
+			result.Message = "Failed to save agent profile: " + err.Error()
+			return result, true
+		}
+		result.Message = "Agent avatar updated."
+		stored, _ := env.DB.GetAgentProfile()
+		result.Payload = map[string]any{"agent_avatar": stored.AvatarURL, "agent_id": env.BackendID, "version": stored.Version}
 		return result, true
 
 	case startsWith(msg, "/user-github"):

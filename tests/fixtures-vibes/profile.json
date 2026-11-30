@@ -43,6 +43,7 @@
     "@cap-terminal",
     "@cap-search",
     "@cap-pwa",
+    "@cap-agent-avatar",
     "@cap-theme-tint",
     "@cap-session-picker",
     "@cap-session-manage",
@@ -54,7 +55,9 @@
     "masterPassword": "fixtures-vibes"
   },
   "commands": {
-    "selectModel": "/model fixture/{model}"
+    "selectModel": "/model fixture/{model}",
+    "setAgentAvatar": "/agent-avatar {source}",
+    "clearAgentAvatar": "/agent-avatar clear"
   },
   "tools": {
     "openFile": "open_file"

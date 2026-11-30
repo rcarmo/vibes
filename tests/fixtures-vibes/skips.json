@@ -55,18 +55,6 @@
       "reason": "not-implemented",
       "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
       "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-pwa-002",
-      "reason": "capability-absent",
-      "capability": "@cap-agent-avatar",
-      "detail": "This runtime profile does not claim @cap-agent-avatar and supplies no composer command for setting an agent avatar."
-    },
-    {
-      "id": "@ux-pwa-006",
-      "reason": "capability-absent",
-      "capability": "@cap-agent-avatar",
-      "detail": "This runtime profile does not claim @cap-agent-avatar and supplies no composer command for clearing an agent avatar."
     }
   ]
 }

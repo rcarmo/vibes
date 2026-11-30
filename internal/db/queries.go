@@ -248,6 +248,48 @@ func (db *DB) SetUserProfile(profile UserProfile) error {
 	return err
 }
 
+type AgentProfile struct {
+	Name      string `json:"name,omitempty"`
+	AvatarURL string `json:"avatar_url,omitempty"`
+	Version   int64  `json:"version,omitempty"`
+}
+
+func (db *DB) GetAgentProfile() (AgentProfile, error) {
+	profile := AgentProfile{}
+	var raw string
+	err := db.QueryRow("SELECT value FROM settings WHERE key = ?", "agent_profile").Scan(&raw)
+	if err == sql.ErrNoRows {
+		return profile, nil
+	}
+	if err != nil {
+		return profile, err
+	}
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &profile); err != nil {
+			return profile, err
+		}
+	}
+	profile.AvatarURL = strings.TrimSpace(profile.AvatarURL)
+	return profile, nil
+}
+
+func (db *DB) SetAgentProfile(profile AgentProfile) error {
+	profile.AvatarURL = strings.TrimSpace(profile.AvatarURL)
+	if current, err := db.GetAgentProfile(); err == nil {
+		profile.Version = current.Version + 1
+	}
+	payload, err := json.Marshal(profile)
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(`
+		INSERT INTO settings (key, value, updated_at)
+		VALUES (?, ?, datetime('now'))
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
+	`, "agent_profile", string(payload))
+	return err
+}
+
 // ThreadBackend stores a thread's current backend affinity.
 type ThreadBackend struct {
 	ThreadID          int64           `json:"thread_id"`
