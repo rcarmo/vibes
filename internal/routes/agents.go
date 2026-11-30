@@ -492,7 +492,22 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 
 		if threadAgents != nil {
 			var isolated bool
-			reservation, isolated, err = threadAgents.Reserve(threadID, selectedAgentID, backendMeta.ThreadBackendGeneration)
+			resolvedContent, resolveErr := database.ResolveKeychainText(req.Content)
+			if resolveErr != nil {
+				_ = database.MarkPromptReceiptUncertain(sessionID, requestID)
+				jsonError(w, resolveErr.Error(), http.StatusInternalServerError)
+				return
+			}
+			keyEnv, envErr := database.KeychainEnvironment(req.Content)
+			if envErr != nil {
+				_ = database.MarkPromptReceiptUncertain(sessionID, requestID)
+				jsonError(w, envErr.Error(), http.StatusInternalServerError)
+				return
+			}
+			if resolvedContent != req.Content {
+				req.Content = resolvedContent
+			}
+			reservation, isolated, err = threadAgents.ReserveWithEnvironment(threadID, selectedAgentID, backendMeta.ThreadBackendGeneration, keyEnv)
 			if errors.Is(err, agent.ErrThreadBusy) && followups != nil && !dispatching {
 				item := followups.add(QueueItem{
 					Content: req.Content, Mode: "queue", ThreadID: threadID, AgentID: selectedAgentID,

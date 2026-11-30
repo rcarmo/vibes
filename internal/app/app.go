@@ -159,6 +159,7 @@ func New(cfg *config.Config) (*App, error) {
 	r.Route("/workspace", routes.Workspace(workspaceDir(), database))
 	r.Route("/agent", routes.Agents(agentRegistry, threadAgents, database, broker))
 	r.Route("/api/sessions", routes.Sessions(database, broker, agentRegistry, threadAgents))
+	r.Route("/api/keychain", routes.Keychain(database))
 	r.Post("/agent/open-file", routes.OpenFileHandler(broker))
 
 	// Custom action endpoints (fixes #3)

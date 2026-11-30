@@ -1834,6 +1834,17 @@ function App() {
     }, [activeBackendId, agentStatus?.thread_id, pendingRequest?.thread_id, clearAgentRunState, sessionId]);
 
     useEffect(() => {
+        const openSettingsShortcut = (event: KeyboardEvent) => {
+            if ((event.ctrlKey || event.metaKey) && event.key === ',') {
+                event.preventDefault();
+                setSettingsOpen(true);
+            }
+        };
+        document.addEventListener('keydown', openSettingsShortcut);
+        return () => document.removeEventListener('keydown', openSettingsShortcut);
+    }, []);
+
+    useEffect(() => {
         loadAgents();
         refreshContextUsage();
         getAgentStatus(sessionId).then((status) => {

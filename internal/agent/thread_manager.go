@@ -33,6 +33,7 @@ type threadGeneration struct {
 	provider      Provider
 	cancel        context.CancelFunc
 	busy          bool
+	env           map[string]string
 	retired       atomic.Bool
 	emitMu        sync.Mutex
 	currentTurnMu sync.Mutex
@@ -45,6 +46,7 @@ type ThreadReservation struct {
 	thread     int64
 	backendID  string
 	generation int
+	env        map[string]string
 	once       sync.Once
 }
 
@@ -145,6 +147,10 @@ func (m *ThreadManager) Busy(threadID int64) bool {
 // storage or provider initialization. Provider creation happens outside the
 // manager lock so independent threads remain concurrent.
 func (m *ThreadManager) Reserve(threadID int64, backendID string, generation int) (*ThreadReservation, bool, error) {
+	return m.ReserveWithEnvironment(threadID, backendID, generation, nil)
+}
+
+func (m *ThreadManager) ReserveWithEnvironment(threadID int64, backendID string, generation int, env map[string]string) (*ThreadReservation, bool, error) {
 	if threadID <= 0 {
 		return nil, false, nil
 	}
@@ -156,7 +162,7 @@ func (m *ThreadManager) Reserve(threadID int64, backendID string, generation int
 	if m.reservations[threadID] != nil || m.threads[threadID] != nil && m.threads[threadID].busy {
 		return nil, true, ErrThreadBusy
 	}
-	reservation := &ThreadReservation{manager: m, thread: threadID, backendID: backendID, generation: generation}
+	reservation := &ThreadReservation{manager: m, thread: threadID, backendID: backendID, generation: generation, env: env}
 	m.reservations[threadID] = reservation
 	return reservation, true, nil
 }
@@ -186,7 +192,10 @@ func (m *ThreadManager) AcquireReserved(ctx context.Context, reservation *Thread
 		m.mu.Unlock()
 		return nil, true, ErrThreadBusy
 	}
-	if entry != nil && entry.backendID == backendID && entry.generation == generation {
+	if entry != nil && entry.backendID == backendID && entry.generation == generation && environmentsEqual(entry.env, reservation.env) {
+		if setter, ok := entry.provider.(interface{ SetEnvironment(map[string]string) }); ok {
+			setter.SetEnvironment(reservation.env)
+		}
 		entry.busy = true
 		delete(m.reservations, threadID)
 		lease := &ThreadLease{manager: m, thread: threadID, entry: entry}
@@ -203,6 +212,9 @@ func (m *ThreadManager) AcquireReserved(ctx context.Context, reservation *Thread
 	if configure != nil {
 		configure(provider)
 	}
+	if setter, ok := provider.(interface{ SetEnvironment(map[string]string) }); ok {
+		setter.SetEnvironment(reservation.env)
+	}
 	child, cancel := context.WithCancel(context.Background())
 	if err := initializeProvider(ctx, provider); err != nil {
 		cancel()
@@ -210,7 +222,7 @@ func (m *ThreadManager) AcquireReserved(ctx context.Context, reservation *Thread
 		return nil, true, err
 	}
 
-	newEntry := &threadGeneration{backendID: backendID, generation: generation, provider: provider, cancel: cancel, busy: true}
+	newEntry := &threadGeneration{backendID: backendID, generation: generation, provider: provider, cancel: cancel, busy: true, env: cloneEnvironment(reservation.env)}
 	m.mu.Lock()
 	if m.reservations[threadID] != reservation {
 		m.mu.Unlock()
@@ -381,6 +393,28 @@ func (m *ThreadManager) Cancel(threadID int64) error {
 		return nil
 	}
 	return provider.Cancel()
+}
+
+func cloneEnvironment(env map[string]string) map[string]string {
+	if len(env) == 0 {
+		return nil
+	}
+	result := make(map[string]string, len(env))
+	for key, value := range env {
+		result[key] = value
+	}
+	return result
+}
+func environmentsEqual(a, b map[string]string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for key, value := range a {
+		if b[key] != value {
+			return false
+		}
+	}
+	return true
 }
 
 func (m *ThreadManager) Snapshot() []ProviderStatus {

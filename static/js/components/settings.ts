@@ -7,7 +7,7 @@ import { html, useCallback, useEffect, useState } from '../vendor/preact-htm.js'
 type SettingValue = string | number | boolean | null | undefined;
 type SettingsMap = Record<string, SettingValue>;
 type SettingsChangeHandler = (key: string, value: SettingValue) => void;
-type TabId = 'general' | 'appearance' | 'models' | 'editor' | 'permissions' | 'actions' | 'developer' | 'workspace';
+type TabId = 'general' | 'appearance' | 'models' | 'editor' | 'permissions' | 'keychain' | 'actions' | 'developer' | 'workspace';
 
 interface TabDefinition {
     id: TabId;
@@ -65,6 +65,7 @@ const TABS: TabDefinition[] = [
     { id: 'models', label: 'Models' },
     { id: 'editor', label: 'Editor' },
     { id: 'permissions', label: 'Permissions' },
+    { id: 'keychain', label: 'Keychain' },
     { id: 'actions', label: 'Quick Actions' },
     { id: 'developer', label: 'Developer' },
     { id: 'workspace', label: 'Workspace' },
@@ -328,6 +329,51 @@ function PermissionsTab() {
     `;
 }
 
+function KeychainTab() {
+    const [entries, setEntries] = useState([] as any[]);
+    const [name, setName] = useState('');
+    const [secret, setSecret] = useState('');
+    const [username, setUsername] = useState('');
+    const [type, setType] = useState('secret');
+    const [revealEntry, setRevealEntry] = useState('');
+    const [revealPassword, setRevealPassword] = useState('');
+    const load = useCallback(async () => {
+        const response = await fetch('/api/keychain');
+        const data = await response.json(); setEntries(data.entries || []);
+    }, []);
+    useEffect(() => { void load(); }, [load]);
+    const save = async () => {
+        await fetch('/api/keychain', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, secret, username, type }) });
+        setName(''); setSecret(''); setUsername(''); await load();
+    };
+    const remove = async (entry: string) => {
+        if (!window.confirm(`Delete ${entry}?`)) return;
+        const response = await fetch(`/api/keychain/${encodeURIComponent(entry)}`, { method: 'DELETE' });
+        if (response.ok || response.status === 404) setEntries((prev) => prev.filter((item) => item.name !== entry));
+        await load();
+    };
+    const reveal = async (entry: string) => {
+        if (revealEntry !== entry) {
+            setRevealEntry(entry);
+            setRevealPassword('');
+            return;
+        }
+        const response = await fetch(`/api/keychain/reveal?name=${encodeURIComponent(entry)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: revealPassword }) });
+        const data = await response.json();
+        if (!response.ok) return;
+        setEntries((prev) => prev.map((item) => item.name === entry ? { ...item, secret: data.secret } : item));
+        setRevealEntry(''); setRevealPassword('');
+    };
+    return html`<div class="settings-section"><h3>Keychain</h3>
+        <${SettingRow} label="Name"><input aria-label="Entry name" value=${name} onInput=${(e: any) => setName(e.target.value)} /></${SettingRow}>
+        <${SettingRow} label="Type"><select aria-label="Entry type" value=${type} onChange=${(e: any) => setType(e.target.value)}><option>secret</option><option>password</option><option>token</option><option>basic</option></select></${SettingRow}>
+        <${SettingRow} label="Username"><input aria-label="Username" value=${username} onInput=${(e: any) => setUsername(e.target.value)} /></${SettingRow}>
+        <${SettingRow} label="Secret"><input aria-label="Secret" type="password" value=${secret} onInput=${(e: any) => setSecret(e.target.value)} /></${SettingRow}>
+        <button onClick=${save}>Add</button>
+        ${(entries as any[]).map((entry) => html`<div class="settings-row"><span>${entry.name}</span>${entry.secret && html`<code>${entry.secret}</code>`}${revealEntry === entry.name && html`<input type="password" aria-label="Keychain password" value=${revealPassword} onInput=${(e: any) => setRevealPassword(e.target.value)} onKeyDown=${(e: any) => e.key === 'Enter' && reveal(entry.name)} />`}<button onClick=${() => reveal(entry.name)}>Show</button><button onClick=${() => remove(entry.name)}>Delete</button></div>`)}
+    </div>`;
+}
+
 function QuickActionsTab() {
     const [agents, setAgents] = useState([] as AgentRecord[]);
     const [loading, setLoading] = useState(true);
@@ -381,6 +427,7 @@ const TAB_COMPONENTS: Record<TabId, (props: SettingsTabProps) => unknown> = {
     models: ModelsTab,
     editor: EditorTab,
     permissions: PermissionsTab,
+    keychain: KeychainTab,
     actions: QuickActionsTab,
     developer: DeveloperTab,
     workspace: WorkspaceTab,
@@ -433,7 +480,7 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
 
     return html`
         <div class="settings-overlay" onClick=${onClose}>
-            <div class="settings-dialog" onClick=${(event: MouseEvent) => event.stopPropagation()}>
+            <div class="settings-dialog" data-testid="settings-dialog" onClick=${(event: MouseEvent) => event.stopPropagation()}>
                 <div class="settings-sidebar">
                     <div class="settings-sidebar-title">Settings</div>
                     ${TABS.map((tab) => html`

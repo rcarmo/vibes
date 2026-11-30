@@ -33,6 +33,7 @@ type Config struct {
 	Command string   // pi binary path
 	Args    []string // arguments (e.g., ["--mode", "rpc", "--no-session"])
 	WorkDir string   // working directory
+	Env     map[string]string
 }
 
 // Provider implements agent.Provider for Pi's native RPC protocol.
@@ -68,6 +69,15 @@ func New(cfg Config) *Provider {
 		events:  make(chan agent.Event, 256),
 		status:  agent.ProviderStatus{State: "stopped"},
 		pending: make(map[string]chan map[string]interface{}),
+	}
+}
+
+func (p *Provider) SetEnvironment(env map[string]string) {
+	if p.cfg.Env == nil {
+		p.cfg.Env = map[string]string{}
+	}
+	for key, value := range env {
+		p.cfg.Env[key] = value
 	}
 }
 
@@ -130,6 +140,9 @@ func (p *Provider) Initialize(ctx context.Context) error {
 
 	cmd := exec.Command(p.cfg.Command, args...)
 	cmd.Env = append(os.Environ(), "VIBES_PI_TOOLS_URL="+os.Getenv("VIBES_PI_TOOLS_URL"))
+	for key, value := range p.cfg.Env {
+		cmd.Env = append(cmd.Env, key+"="+value)
+	}
 	if p.cfg.WorkDir != "" {
 		cmd.Dir = p.cfg.WorkDir
 	}
