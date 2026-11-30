@@ -48,6 +48,7 @@ export function TimelineQuickActions({
     const rootRef = useRef(null);
     const inputRef = useRef(null);
     const openerRef = useRef(null);
+    const typingOpenRef = useRef(false);
 
     useEffect(() => {
         getAgentCommands()
@@ -87,6 +88,7 @@ export function TimelineQuickActions({
     }, [items]);
 
     const close = useCallback(() => {
+        typingOpenRef.current = false;
         setOpen(false);
         setQuery('');
         setHighlight(0);
@@ -106,6 +108,11 @@ export function TimelineQuickActions({
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
+            if (typingOpenRef.current && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                event.preventDefault();
+                setQuery((current) => current + event.key);
+                return;
+            }
             if (open) return;
             if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
             if (event.key.length !== 1 || /\s/.test(event.key) || isEditableOrInteractive(event.target)) return;
@@ -116,23 +123,29 @@ export function TimelineQuickActions({
             openerRef.current = target === document.body || target === document.documentElement
                 ? document.querySelector('.container[aria-label="Conversation"]')
                 : target;
+            typingOpenRef.current = true;
             setQuery(event.key);
             setHighlight(0);
             setOpen(true);
         };
-        document.addEventListener('keydown', onKeyDown);
-        return () => document.removeEventListener('keydown', onKeyDown);
+        document.addEventListener('keydown', onKeyDown, true);
+        return () => document.removeEventListener('keydown', onKeyDown, true);
     }, [open]);
 
     useEffect(() => {
         if (!open) return;
-        requestAnimationFrame(() => inputRef.current?.focus?.());
+        const activeQuery = query;
+        requestAnimationFrame(() => {
+            if (query !== activeQuery) return;
+            inputRef.current?.focus?.();
+            inputRef.current?.setSelectionRange?.(query.length, query.length);
+        });
         const outside = (event: PointerEvent) => {
             if (!rootRef.current?.contains(event.target)) close();
         };
         document.addEventListener('pointerdown', outside, true);
         return () => document.removeEventListener('pointerdown', outside, true);
-    }, [close, open]);
+    }, [close, open, query]);
 
     if (!open) return null;
 
@@ -158,8 +171,8 @@ export function TimelineQuickActions({
                 ${items.map((item, index) => html`
                     ${index === 0 || items[index - 1].kind !== item.kind ? html`<div class="timeline-quick-actions-group">${item.kind === 'workspace' ? 'Workspace' : 'Slash commands'}</div>` : null}
                     <div key=${item.key} role="option" aria-selected=${index === highlight} class=${`timeline-quick-actions-row${index === highlight ? ' selected' : ''}`} onMouseEnter=${() => setHighlight(index)}>
-                        <button type="button" aria-label=${`${item.title} ${item.kind === 'slash' ? 'Insert' : 'Run'}`} onClick=${() => run(item)}>
-                            <strong>${item.title}</strong>
+                        <button type="button" aria-label=${`${item.title} ${item.kind === 'slash' ? 'Insert' : 'Run'} — ${item.description}`} onClick=${() => run(item)}>
+                            <strong>${item.title}</strong>${' '}
                             <span>${item.description}</span>
                             <small>${item.kind === 'slash' ? 'Insert' : 'Run'}</small>
                         </button>

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -345,6 +347,25 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 		sessionID := normalizeSessionID(req.SessionID)
 		SetOpenFileSession(sessionID)
 		SetPlanSession(sessionID)
+		if strings.HasPrefix(req.Content, "/skill:") {
+			parts := strings.SplitN(strings.TrimSpace(req.Content), " ", 2)
+			name := strings.TrimPrefix(parts[0], "/skill:")
+			root := os.Getenv("PI_CODING_AGENT_DIR")
+			if root == "" {
+				root = filepath.Join(os.Getenv("VIBES_WORKSPACE"), ".pi")
+			}
+			content, err := os.ReadFile(filepath.Join(root, "skills", filepath.Base(name), "SKILL.md"))
+			if err != nil {
+				cmd := &SlashCommandResult{Message: "Unknown skill: " + name}
+				jsonResp(w, map[string]any{"status": "command", "command": cmd, "error": cmd.Message})
+				return
+			}
+			prompt := fmt.Sprintf("<skill name=\"%s\">\n%s\n</skill>", name, strings.TrimSpace(string(content)))
+			if len(parts) == 2 {
+				prompt += "\n\n" + parts[1]
+			}
+			req.Content = prompt
+		}
 		session, err := database.GetSession(sessionID)
 		if err != nil {
 			sessionError(w, err)

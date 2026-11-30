@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -51,7 +53,7 @@ type SlashCommandResult struct {
 
 // builtinCommands returns the list of available slash commands.
 func builtinCommands() []SlashCommand {
-	return []SlashCommand{
+	commands := []SlashCommand{
 		{Name: "/model", Description: "Show or change the active model", Category: "agent"},
 		{Name: "/model list", Description: "List available models", Category: "agent"},
 		{Name: "/thinking", Description: "Show or change thinking level", Category: "agent"},
@@ -70,6 +72,30 @@ func builtinCommands() []SlashCommand {
 		{Name: "/shell", Description: "Run a shell command (30s timeout)", Category: "tools"},
 		{Name: "/bash", Description: "Alias for /shell", Category: "tools"},
 	}
+	root := os.Getenv("PI_CODING_AGENT_DIR")
+	if root == "" {
+		root = filepath.Join(os.Getenv("VIBES_WORKSPACE"), ".pi")
+	}
+	entries, _ := os.ReadDir(filepath.Join(root, "skills"))
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		content, err := os.ReadFile(filepath.Join(root, "skills", entry.Name(), "SKILL.md"))
+		if err != nil {
+			continue
+		}
+		description := "Load the " + entry.Name() + " skill"
+		for _, line := range strings.Split(string(content), "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(strings.ToLower(line), "description:") {
+				description = strings.TrimSpace(line[len("description:"):])
+				break
+			}
+		}
+		commands = append(commands, SlashCommand{Name: "/skill:" + entry.Name(), Description: description, Category: "skill"})
+	}
+	return commands
 }
 
 // GetCommands returns the handler for listing slash commands.
@@ -373,6 +399,23 @@ func HandleSlashCommand(msg string, env SlashCommandEnv) (*SlashCommandResult, b
 		result.UserAvatar = profile.AvatarURL
 		result.UserAvatarBackground = profile.AvatarBackground
 		return result, true
+
+	case strings.HasPrefix(msg, "/skill:"):
+		name := strings.TrimSpace(strings.TrimPrefix(strings.Fields(msg)[0], "/skill:"))
+		if name == "" {
+			result.Message = "Unknown skill."
+			return result, true
+		}
+		root := os.Getenv("PI_CODING_AGENT_DIR")
+		if root == "" {
+			root = filepath.Join(os.Getenv("VIBES_WORKSPACE"), ".pi")
+		}
+		path := filepath.Join(root, "skills", filepath.Base(name), "SKILL.md")
+		if _, err := os.ReadFile(path); err != nil {
+			result.Message = "Unknown skill: " + name
+			return result, true
+		}
+		return nil, false
 
 	case msg == "/clear":
 		result.Action = "clear"

@@ -1,12 +1,5 @@
 {
   "runtime": "vibes-go",
   "fixturesVibes": "v0.3.0",
-  "skips": [
-    {
-      "id": "@ux-original-008",
-      "reason": "capability-absent",
-      "capability": "@cap-quick-actions",
-      "detail": "The retained Go runtime has no Quick Actions skill-command catalogue."
-    }
-  ]
+  "skips": []
 }

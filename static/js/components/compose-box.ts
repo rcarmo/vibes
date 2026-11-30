@@ -549,6 +549,11 @@ export function ComposeBox({
             }
 
             const response = await sendAgentMessage('default', message, null, mediaIds, null, selectedBackendId || activeBackendId || null, sessionId);
+            if (response?.error && /unknown skill/i.test(response.error)) {
+                setSubmitError(response.error);
+                setContent(submittedContent);
+                return;
+            }
             if (response?.command) {
                 emitModelState({
                     model: response.command.model_label ?? activeModel ?? null,
