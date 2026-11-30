@@ -248,6 +248,30 @@ func (db *DB) SetUserProfile(profile UserProfile) error {
 	return err
 }
 
+type SessionPlan struct {
+	Markdown  string `json:"markdown"`
+	Revision  int64  `json:"revision"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+func (db *DB) GetSessionPlan(sessionID string) (SessionPlan, error) {
+	plan := SessionPlan{Revision: 1}
+	err := db.QueryRow(`SELECT markdown, revision, updated_at FROM session_plans WHERE session_id = ?`, sessionID).Scan(&plan.Markdown, &plan.Revision, &plan.UpdatedAt)
+	if err == sql.ErrNoRows {
+		return plan, nil
+	}
+	return plan, err
+}
+
+func (db *DB) SetSessionPlan(sessionID, markdown string) (SessionPlan, error) {
+	_, err := db.Exec(`INSERT INTO session_plans(session_id, markdown, revision) VALUES (?, ?, 1)
+		ON CONFLICT(session_id) DO UPDATE SET markdown = excluded.markdown, revision = session_plans.revision + 1, updated_at = CURRENT_TIMESTAMP`, sessionID, markdown)
+	if err != nil {
+		return SessionPlan{}, err
+	}
+	return db.GetSessionPlan(sessionID)
+}
+
 type AgentProfile struct {
 	Name      string `json:"name,omitempty"`
 	AvatarURL string `json:"avatar_url,omitempty"`

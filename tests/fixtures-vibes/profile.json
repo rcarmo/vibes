@@ -14,7 +14,10 @@
     "create": {
       "method": "POST",
       "path": "/api/sessions",
-      "body": { "title": "{name}", "agent_id": "web" },
+      "body": {
+        "title": "{name}",
+        "agent_id": "web"
+      },
       "idField": "session.id"
     },
     "open": "/?session={id}"
@@ -48,7 +51,8 @@
     "@cap-session-picker",
     "@cap-session-manage",
     "@cap-settings-dialog",
-    "@cap-svg-render"
+    "@cap-svg-render",
+    "@cap-plan"
   ],
   "skips": "skips.json",
   "keychain": {
@@ -60,6 +64,7 @@
     "clearAgentAvatar": "/agent-avatar clear"
   },
   "tools": {
-    "openFile": "open_file"
+    "openFile": "open_file",
+    "plan": "plan"
   }
 }

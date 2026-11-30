@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -18,6 +19,20 @@ import (
 )
 
 // Agents mounts agent-related routes.
+var planSessionID = "default"
+var planSessionMu sync.Mutex
+
+func SetPlanSession(sessionID string) {
+	planSessionMu.Lock()
+	planSessionID = normalizeSessionID(sessionID)
+	planSessionMu.Unlock()
+}
+func currentPlanSession() string {
+	planSessionMu.Lock()
+	defer planSessionMu.Unlock()
+	return planSessionID
+}
+
 func Agents(registry *agent.Registry, threadAgents *agent.ThreadManager, database *db.DB, broker *sse.Broker, externalTurnMgr ...*TurnManager) func(r chi.Router) {
 	permissionBroker := NewPermissionBroker(broker, 30*time.Second, database)
 	wireACPPermissionHandlers(registry, threadAgents, permissionBroker)
@@ -41,6 +56,41 @@ func Agents(registry *agent.Registry, threadAgents *agent.ThreadManager, databas
 		r.Post("/queue-steer", steerQueueItem(queue, broker))
 		r.Get("/turn/{id}", getTurnPreviewHandler(turnMgr))
 		r.Post("/turn/{id}/panel", setTurnPanelHandler(turnMgr))
+		r.Get("/plan", func(w http.ResponseWriter, r *http.Request) {
+			plan, err := database.GetSessionPlan(normalizeSessionID(r.URL.Query().Get("session_id")))
+			if err != nil && r.URL.Query().Get("session_id") != "" {
+				jsonError(w, err.Error(), 500)
+				return
+			}
+			if r.URL.Query().Get("session_id") == "" {
+				plan, err = database.GetSessionPlan(currentPlanSession())
+			}
+			if err != nil {
+				jsonError(w, err.Error(), 500)
+				return
+			}
+			jsonResp(w, plan)
+		})
+		r.Put("/plan", func(w http.ResponseWriter, r *http.Request) {
+			var request struct {
+				Markdown string `json:"markdown"`
+			}
+			if err := decodeJSON(r, &request); err != nil {
+				jsonError(w, "invalid plan", 400)
+				return
+			}
+			sessionID := normalizeSessionID(r.URL.Query().Get("session_id"))
+			if r.URL.Query().Get("session_id") == "" {
+				sessionID = currentPlanSession()
+			}
+			plan, err := database.SetSessionPlan(sessionID, request.Markdown)
+			if err != nil {
+				jsonError(w, err.Error(), 500)
+				return
+			}
+			broker.Broadcast(sse.Event{Type: "plan_changed", Data: map[string]any{"session_id": sessionID, "plan": plan}})
+			jsonResp(w, plan)
+		})
 		r.Post("/respond", permissionBroker.RespondHandler())
 		r.Get("/whitelist", getWhitelist(database))
 		r.Post("/whitelist", addWhitelist(database))
@@ -294,6 +344,7 @@ func sendAgentMessage(registry *agent.Registry, threadAgents *agent.ThreadManage
 		}
 		sessionID := normalizeSessionID(req.SessionID)
 		SetOpenFileSession(sessionID)
+		SetPlanSession(sessionID)
 		session, err := database.GetSession(sessionID)
 		if err != nil {
 			sessionError(w, err)

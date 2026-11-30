@@ -28,6 +28,9 @@ import (
 //go:embed open_file_extension.ts
 var openFileExtension []byte
 
+//go:embed plan_extension.ts
+var planExtension []byte
+
 // Config configures a Pi RPC provider.
 type Config struct {
 	Command string   // pi binary path
@@ -127,11 +130,15 @@ func (p *Provider) completeTurn(err error) {
 
 // Initialize spawns the Pi subprocess and waits for readiness.
 func (p *Provider) Initialize(ctx context.Context) error {
-	extensionPath, err := materializeOpenFileExtension()
+	extensionPath, err := materializePiExtensions(openFileExtension, planExtension)
 	if err != nil {
 		return err
 	}
-	args := append([]string{"--mode", "rpc", "--no-session", "-e", extensionPath}, p.cfg.Args...)
+	args := []string{"--mode", "rpc", "--no-session"}
+	for _, path := range extensionPath {
+		args = append(args, "-e", path)
+	}
+	args = append(args, p.cfg.Args...)
 
 	slog.Info("spawning Pi RPC agent",
 		"command", p.cfg.Command,
@@ -165,7 +172,9 @@ func (p *Provider) Initialize(ctx context.Context) error {
 	}
 
 	p.cmd = cmd
-	p.extensionDir = filepath.Dir(extensionPath)
+	if len(extensionPath) > 0 {
+		p.extensionDir = filepath.Dir(extensionPath[0])
+	}
 	p.stdin = stdin
 	p.stdout = stdout
 
@@ -191,21 +200,25 @@ func (p *Provider) Initialize(ctx context.Context) error {
 }
 
 // Prompt sends a user message via Pi RPC.
-func materializeOpenFileExtension() (string, error) {
+func materializePiExtensions(extensions ...[]byte) ([]string, error) {
 	base := os.Getenv("PROJECT_TMP_ROOT")
 	if base == "" {
 		base = os.TempDir()
 	}
 	dir, err := os.MkdirTemp(base, "vibes-pi-extension-")
 	if err != nil {
-		return "", fmt.Errorf("pi extension dir: %w", err)
+		return nil, fmt.Errorf("pi extension dir: %w", err)
 	}
-	path := filepath.Join(dir, "open-file.ts")
-	if err := os.WriteFile(path, openFileExtension, 0600); err != nil {
-		_ = os.RemoveAll(dir)
-		return "", fmt.Errorf("pi extension: %w", err)
+	paths := make([]string, 0, len(extensions))
+	for i, extension := range extensions {
+		path := filepath.Join(dir, fmt.Sprintf("extension-%d.ts", i))
+		if err := os.WriteFile(path, extension, 0600); err != nil {
+			_ = os.RemoveAll(dir)
+			return nil, fmt.Errorf("pi extension: %w", err)
+		}
+		paths = append(paths, path)
 	}
-	return path, nil
+	return paths, nil
 }
 
 func (p *Provider) Prompt(ctx context.Context, message string, threadID int64) error {

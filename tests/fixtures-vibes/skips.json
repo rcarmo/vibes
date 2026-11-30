@@ -3,58 +3,10 @@
   "fixturesVibes": "v0.3.0",
   "skips": [
     {
-      "id": "@ux-shared-009",
-      "reason": "not-implemented",
-      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-shared-010",
-      "reason": "not-implemented",
-      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-shared-011",
-      "reason": "not-implemented",
-      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-shared-012",
-      "reason": "not-implemented",
-      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
       "id": "@ux-original-008",
       "reason": "capability-absent",
       "capability": "@cap-quick-actions",
       "detail": "The retained Go runtime has no Quick Actions skill-command catalogue."
-    },
-    {
-      "id": "@ux-original-009",
-      "reason": "not-implemented",
-      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-original-010",
-      "reason": "not-implemented",
-      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-original-011",
-      "reason": "not-implemented",
-      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-original-012",
-      "reason": "not-implemented",
-      "detail": "The Go runtime does not yet provide the Classic Plan sidebar or session-scoped Plan tool.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
     }
   ]
 }

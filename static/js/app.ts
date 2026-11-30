@@ -4,6 +4,7 @@ import { getAgentProviders } from './features/backends/backend-api.ts';
 import { ComposeBox } from './components/compose-box.ts';
 import { Timeline } from './components/timeline.ts';
 import { TimelineQuickActions } from './components/timeline-quick-actions.ts';
+import { PlanSidebar } from './components/plan-sidebar.ts';
 import { AgentStatus, AgentRequestModal, ConnectionStatus } from './components/status.ts';
 import { WorkspaceExplorer } from './components/workspace-explorer.ts';
 import { WorkspaceEditor } from './components/editor.ts';
@@ -739,6 +740,7 @@ function App() {
     const [notificationPermission, setNotificationPermission] = useState('default');
     const [removingPostIds, setRemovingPostIds] = useState(() => new Set());
     const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
+    const [planOpen, setPlanOpen] = useState(false);
     const [zenMode, setZenMode] = useState(false);
     const [workspaceOpen, setWorkspaceOpen] = useState(() => {
         if (typeof window === 'undefined') return true;
@@ -2683,6 +2685,13 @@ function App() {
                         <span>${currentHashtag ? `#${currentHashtag}` : `Search: ${searchQuery}`}</span>
                     </div>
                 `}
+                <button type="button" class="plan-toggle" aria-label="Show plan" onClick=${() => setPlanOpen(true)}>Show plan</button>
+                <${PlanSidebar}
+                    sessionId=${sessionId}
+                    visible=${planOpen}
+                    onClose=${() => setPlanOpen(false)}
+                    onSubmit=${async (markdown) => sendAgentMessage('default', `Plan:\n${markdown}`, null, [], null, activeBackendId, sessionId)}
+                />
                 <${TimelineQuickActions}
                     workspaceOpen=${workspaceOpen}
                     onToggleWorkspace=${() => setWorkspaceOpen((value) => !value)}
