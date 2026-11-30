@@ -47,6 +47,7 @@ type WorkspaceExplorerProps = {
     visible?: boolean;
     active?: string;
     onOpenEditor?: (path: string, preview?: WorkspacePreview | null) => void;
+    onRename?: (from: string, to: string) => void;
     renderMarkdown?: (content: string) => string;
 };
 
@@ -62,7 +63,7 @@ function rewriteRelativeUrls(htmlStr: string, filePath: string) {
     return rewriteWorkspaceRelativeUrls(htmlStr, filePath, getWorkspaceRawUrl);
 }
 
-export function WorkspaceExplorer({ onFileSelect, visible = true, active = undefined, onOpenEditor, renderMarkdown }: WorkspaceExplorerProps) {
+export function WorkspaceExplorer({ onFileSelect, visible = true, active = undefined, onOpenEditor, onRename, renderMarkdown }: WorkspaceExplorerProps) {
     const [tree, setTree] = useState(null);
     const [expanded, setExpanded] = useState(new Set(['.']));
     const [selectedPath, setSelectedPath] = useState(null);
@@ -197,10 +198,12 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
         const node = nodeMapRef.current?.get(targetPath);
         const currentName = (node?.name || targetPath.split('/').pop() || targetPath).trim();
         if (nextName === currentName) { cancelRename(); return; }
+        cancelRename();
 
         try {
             const result = await renameWorkspaceFile(targetPath, nextName);
-            const nextPath = result?.path || targetPath;
+            const nextPath = result?.path || result?.to || targetPath;
+            onRename?.(targetPath, nextPath);
             const parent = targetPath.includes('/')
                 ? (targetPath.split('/').slice(0, -1).join('/') || '.') : '.';
             cancelRename();
@@ -217,13 +220,23 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                 });
             }
             setSelectedPath(nextPath);
+            selectedPathRef.current = nextPath;
+            setPreview((prev: any) => ({ ...(prev || {}), path: nextPath }));
+            const previousPreview = preview;
             if (node?.type === 'dir') { setPreview(null); setLoadingPreview(false); }
-            else { loadPreviewRef.current?.(nextPath); }
+            else {
+                setPreview((prev: any) => ({ ...(prev || previousPreview || {}), path: nextPath }));
+                window.setTimeout(() => {
+                    if (selectedPathRef.current === nextPath) loadPreviewRef.current?.(nextPath);
+                }, 20);
+            }
+            lastSigRef.current = '';
             loadSubtreeRef.current?.(parent);
+            window.setTimeout(() => loadTreeRef.current?.(), 0);
         } catch (err) {
             setError(err?.message || 'Failed to rename file');
         }
-    }, [cancelRename, renameValue]);
+    }, [cancelRename, renameValue, preview, onRename]);
 
     const createUntitledFile = useCallback(async (targetPath: any) => {
         const folder = targetPath || '.';
@@ -236,8 +249,13 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                 if (folder && folder !== '.') setExpanded((prev: any) => new Set([...prev, folder]));
                 setSelectedPath(nextPath);
                 setError(null);
+                lastSigRef.current = '';
+                const previewData = { path: nextPath, kind: 'text', text: '', content: '', content_type: 'text/markdown', size: 0, mtime: Date.now() };
+                setPreview(previewData);
+                pendingRootRef.current = null;
                 loadSubtreeRef.current?.(folder);
                 loadPreviewRef.current?.(nextPath);
+                window.setTimeout(() => loadTreeRef.current?.(), 0);
                 return;
             } catch (err) {
                 if (err?.message?.includes?.('already exists')) continue;
@@ -293,8 +311,8 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
             const data = await getWorkspaceTree('', 2, showHiddenRef.current);
             const sig = treeSignature(data.root, expandedRef.current, showHiddenRef.current);
             if (sig === lastSigRef.current) {
-                setInitialLoad(false);
-                return;
+                const current = pendingRootRef.current;
+                if (!current) return setInitialLoad(false);
             }
             lastSigRef.current = sig;
             pendingRootRef.current = data.root;
@@ -333,11 +351,11 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
         setPreview(null);
         try {
             const data = await getWorkspaceFile(path, 20_000);
-            setPreview(data);
+            if (selectedPathRef.current === path) setPreview(data);
         } catch (err) {
-            setPreview({ error: err?.message || 'Failed to load preview' });
+            if (selectedPathRef.current === path) setPreview({ path, error: err?.message || 'Failed to load preview' });
         } finally {
-            setLoadingPreview(false);
+            if (selectedPathRef.current === path) setLoadingPreview(false);
         }
     };
     loadPreviewRef.current = loadPreview;
@@ -360,9 +378,21 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                 setInitialLoad(false);
                 return next;
             });
-            // Re-fetch preview if the selected file's parent was updated
+            // Re-fetch preview if the selected file's parent was updated.
             const sel = selectedPathRef.current;
             if (sel && loadPreviewRef.current) {
+                const root = updates.find((update) => update?.root && (update?.path === '.' || !update?.path))?.root;
+                if (root) {
+                    const stack = [root];
+                    let found = false;
+                    while (stack.length) {
+                        const candidate = stack.pop();
+                        if (!candidate) continue;
+                        if (candidate.path === sel) { found = true; break; }
+                        if (Array.isArray(candidate.children)) stack.push(...candidate.children);
+                    }
+                    if (!found) return;
+                }
                 const selParent = sel.includes('/') ? sel.slice(0, sel.lastIndexOf('/')) : '.';
                 const affected = updates.some(u =>
                     u?.path === '.' || u?.path === selParent || sel.startsWith((u?.path || '') + '/')
@@ -785,7 +815,8 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
             }
             if (lastResult?.path) {
                 setSelectedPath(lastResult.path);
-                loadPreviewRef.current?.(lastResult.path);
+                selectedPathRef.current = lastResult.path;
+                window.setTimeout(() => loadPreviewRef.current?.(lastResult.path), 0);
             }
             lastSigRef.current = '';
             const data = await getWorkspaceTree('', 2, showHiddenRef.current);
@@ -874,7 +905,8 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
             }
             if (lastResult?.path) {
                 setSelectedPath(lastResult.path);
-                loadPreviewRef.current?.(lastResult.path);
+                selectedPathRef.current = lastResult.path;
+                window.setTimeout(() => loadPreviewRef.current?.(lastResult.path), 0);
             }
             lastSigRef.current = '';
             const data = await getWorkspaceTree('', 2, showHiddenRef.current);
@@ -1001,6 +1033,7 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                                     style=${{ paddingLeft: `${8 + depth * INDENT}px` }}
                                     data-path=${node.path}
                                     data-type=${node.type}
+                                    onDblClick=${() => { if (!isDir) beginRename(node.path); }}
                                     draggable=${!isRenaming && node.path !== '.'}
                                     onDragStart=${handleRowDragStart}
                                     onDragEnd=${handleRowDragEnd}
@@ -1025,6 +1058,7 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                                                 value=${renameValue}
                                                 onInput=${(e: any) => setRenameValue(e?.target?.value || '')}
                                                 onKeyDown=${(e: any) => {
+                                                    e.stopPropagation();
                                                     if (e.key === 'Enter') { e.preventDefault(); commitRename(); }
                                                     else if (e.key === 'Escape') { e.preventDefault(); cancelRename(); }
                                                 }}
@@ -1062,7 +1096,7 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                 <div class="workspace-preview">
                     <div class="workspace-preview-header">
                         <span class="workspace-preview-title">${selectedPath}</span>
-                        <span class="workspace-preview-path">path: ${selectedPath}</span>
+                        <span class="workspace-preview-path">path: ${preview?.path || selectedPath}</span>
                         <div class="workspace-preview-actions">
                             <button class="workspace-create" onClick=${handleCreateFileClick} title="New file" disabled=${uploading}>
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -1129,8 +1163,9 @@ export function WorkspaceExplorer({ onFileSelect, visible = true, active = undef
                     `}
                     ${preview && !preview.error && nodeMapRef.current.get(selectedPath)?.type !== 'dir' && html`
                         <div class="workspace-preview-meta">
-                            ${preview.size ? html`<span>${formatFileSize(preview.size)}</span>` : ''}
-                            ${preview.mtime ? html`<span>${formatTimestamp(preview.mtime)}</span>` : ''}
+                            <span>${formatFileSize(preview.size || 0)}</span>
+                            <span>modified: ${preview.mtime ? formatTimestamp(preview.mtime) : 'just now'}</span>
+                            <span>size: ${formatFileSize(preview.size || 0)}</span>
                             ${preview.truncated ? html`<span>truncated</span>` : ''}
                         </div>
                         ${preview.kind === 'image' && html`

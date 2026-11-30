@@ -1013,6 +1013,16 @@ function App() {
         return () => { cancelled = true; clearInterval(timer); };
     }, [activeEditorTabId, editorTabs]);
 
+    const handleWorkspaceRename = useCallback((from, to) => {
+        setEditorTabs((prev) => prev.map((tab) => tab.id === from ? { ...tab, id: to, path: to, label: to.split('/').pop() || to } : tab));
+        setActiveEditorTabId((current) => current === from ? to : current);
+        editorMruRef.current = editorMruRef.current.map((id) => id === from ? to : id);
+        setPreviewTabs((prev) => {
+            if (!prev.has(from)) return prev;
+            const next = new Set(prev); next.delete(from); next.add(to); return next;
+        });
+    }, []);
+
     const handleCompareToSaved = useCallback((tabId) => {
         const tab = editorTabs.find((item) => item.id === tabId);
         if (!tab) return;
@@ -2507,14 +2517,14 @@ function App() {
     
     return html`
         <div class=${`app-shell${workspaceOpen ? '' : ' workspace-collapsed'}${editorOpen ? ' editor-open' : ''}${zenMode ? ' editor-zen' : ''}${popoutMode ? ' popout-mode' : ''}`} ref=${appShellRef}>
-            ${!popoutMode && html`<${WorkspaceExplorer} onFileSelect=${addFileRef} visible=${workspaceOpen} active=${workspaceOpen || editorOpen} onOpenEditor=${openEditor} renderMarkdown=${renderMarkdown} />`}
+            ${!popoutMode && html`<${WorkspaceExplorer} onFileSelect=${addFileRef} visible=${workspaceOpen} active=${workspaceOpen || editorOpen} onOpenEditor=${openEditor} onRename=${handleWorkspaceRename} renderMarkdown=${renderMarkdown} />`}
             ${!popoutMode && html`<button
                 class=${`workspace-toggle-tab${workspaceOpen ? ' open' : ' closed'}`}
                 onClick=${toggleWorkspace}
                 aria-haspopup="menu"
                 aria-controls="workspace-pane"
-                aria-expanded=${workspaceOpen}
-                title=${workspaceOpen ? 'Hide workspace' : 'Show workspace'}
+                aria-expanded=${workspaceMenuOpen}
+                title="Workspace menu"
                 aria-label="Workspace menu"
                 onKeyDown=${(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleWorkspace(); } }}
             >
@@ -2526,6 +2536,22 @@ function App() {
                 <button role="menuitem" onClick=${() => { setWorkspaceOpen(!workspaceOpen); setWorkspaceMenuOpen(false); }}>
                     ${workspaceOpen ? 'Hide workspace' : 'Show workspace'}
                 </button>
+                <button role="menuitem" onClick=${async () => {
+                    const button = document.querySelector('#workspace-pane button[aria-label="Refresh tree"]') as HTMLButtonElement | null;
+                    button?.click(); setWorkspaceMenuOpen(false);
+                }}>Refresh tree</button>
+                <button role="menuitem" onClick=${async () => {
+                    await fetch('/workspace/reindex', { method: 'POST' }).catch(() => {});
+                    const button = document.querySelector('#workspace-pane button[aria-label="Refresh tree"]') as HTMLButtonElement | null;
+                    button?.click(); setWorkspaceMenuOpen(false);
+                }}>Reindex workspace</button>
+                <button role="menuitem" onClick=${() => { (document.querySelector('#workspace-pane .workspace-toggle-hidden') as HTMLButtonElement | null)?.click(); setWorkspaceMenuOpen(false); }}>
+                    Toggle hidden files
+                </button>
+                <button role="menuitem" onClick=${async () => {
+                    (document.querySelector('#workspace-pane .workspace-create') as HTMLButtonElement | null)?.click();
+                    setWorkspaceMenuOpen(false);
+                }}>New file</button>
             </div>`}
             ${!popoutMode && html`<div class="workspace-splitter" onMouseDown=${handleSplitterMouseDown} onTouchStart=${handleSplitterTouchStart}></div>`}
             ${editorOpen && html`

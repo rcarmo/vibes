@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -269,7 +270,22 @@ func createFile(workDir string) http.HandlerFunc {
 				jsonError(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
-			if err := os.WriteFile(fullPath, []byte(req.Content), 0o644); err != nil {
+			file, err := os.OpenFile(fullPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+			if errors.Is(err, os.ErrExist) {
+				jsonError(w, "file already exists", http.StatusConflict)
+				return
+			}
+			if err != nil {
+				jsonError(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			if _, err = file.WriteString(req.Content); err != nil {
+				_ = file.Close()
+				_ = os.Remove(fullPath)
+				jsonError(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			if err = file.Close(); err != nil {
 				jsonError(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
