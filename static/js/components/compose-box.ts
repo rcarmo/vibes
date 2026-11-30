@@ -232,6 +232,28 @@ export function ComposeBox({
     const historyIndexRef = useRef(-1);
     const historyDraftRef = useRef('');
 
+    useEffect(() => {
+        const prefill = (event: Event) => {
+            const command = String((event as CustomEvent)?.detail?.command || '').trim();
+            if (!command) return;
+            setSearchText('');
+            setContent(command);
+            setShowSlash(false);
+            setSlashMatches([]);
+            requestAnimationFrame(() => {
+                const textarea = textareaRef.current;
+                if (!textarea) return;
+                const len = command.length;
+                textarea.selectionStart = len;
+                textarea.selectionEnd = len;
+                textarea.focus();
+                resizeTextarea();
+            });
+        };
+        window.addEventListener('vibes:prefill-compose', prefill);
+        return () => window.removeEventListener('vibes:prefill-compose', prefill);
+    }, []);
+
     // Fetch dynamic slash commands on mount
     useEffect(() => {
         getAgentCommands()

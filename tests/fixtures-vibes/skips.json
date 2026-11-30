@@ -33,12 +33,6 @@
       "issue": "https://github.com/rcarmo/vibes/issues/19"
     },
     {
-      "id": "@ux-original-007",
-      "reason": "capability-absent",
-      "capability": "@cap-quick-actions",
-      "detail": "The retained Go runtime has no Quick Actions catalogue."
-    },
-    {
       "id": "@ux-original-008",
       "reason": "capability-absent",
       "capability": "@cap-quick-actions",

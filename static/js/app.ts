@@ -3,6 +3,7 @@ import { getTimeline, getPostsByHashtag, searchPosts, getThread, deletePost, get
 import { getAgentProviders } from './features/backends/backend-api.ts';
 import { ComposeBox } from './components/compose-box.ts';
 import { Timeline } from './components/timeline.ts';
+import { TimelineQuickActions } from './components/timeline-quick-actions.ts';
 import { AgentStatus, AgentRequestModal, ConnectionStatus } from './components/status.ts';
 import { WorkspaceExplorer } from './components/workspace-explorer.ts';
 import { WorkspaceEditor } from './components/editor.ts';
@@ -745,9 +746,7 @@ function App() {
         const stored = localStorage.getItem('workspaceOpen');
         // On compact layouts the workspace overlays the conversation. Leave it
         // closed on first visit unless the user has chosen otherwise.
-        return stored === null
-            ? !window.matchMedia('(max-width: 1023px), (orientation: portrait)').matches
-            : stored === 'true';
+        return stored === null ? false : stored === 'true';
     });
     const [popoutMode] = useState(() => {
         if (typeof window === 'undefined') return false;
@@ -2673,7 +2672,7 @@ function App() {
                 </div>
                 ${!popoutMode && html`<div class="editor-splitter" onMouseDown=${handleEditorSplitterMouseDown} onTouchStart=${handleEditorSplitterTouchStart}></div>`}
             `}
-            ${!popoutMode && html`<div class="container">
+            ${!popoutMode && html`<div class="container" aria-label="Conversation">
                 <div class="session-picker-bar"><${SessionPicker} sessionId=${sessionId} /></div>
                 ${searchQuery && isIOSDevice() && html`<div class="search-results-spacer"></div>`}
                 ${(currentHashtag || searchQuery) && html`
@@ -2684,6 +2683,12 @@ function App() {
                         <span>${currentHashtag ? `#${currentHashtag}` : `Search: ${searchQuery}`}</span>
                     </div>
                 `}
+                <${TimelineQuickActions}
+                    workspaceOpen=${workspaceOpen}
+                    onToggleWorkspace=${() => setWorkspaceOpen((value) => !value)}
+                    onOpenSettings=${() => setSettingsOpen(true)}
+                    onPrefillCompose=${(command) => window.dispatchEvent(new CustomEvent('vibes:prefill-compose', { detail: { command } }))}
+                />
                 <${Timeline} 
                     posts=${posts}
                     hasMore=${hasMore}

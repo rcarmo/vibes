@@ -30,6 +30,7 @@
     "@cap-model-picker",
     "@cap-thinking-levels",
     "@cap-slash-commands",
+    "@cap-quick-actions",
     "@cap-compaction",
     "@cap-context-meter",
     "@cap-thoughts",
