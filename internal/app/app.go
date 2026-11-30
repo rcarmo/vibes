@@ -34,6 +34,7 @@ type App struct {
 	DB           *db.DB
 	Agents       *agent.Registry
 	ThreadAgents *agent.ThreadManager
+	Turns        *routes.TurnManager
 	Extensions   *extensions.Registry
 	SSE          *sse.Broker
 }
@@ -126,6 +127,7 @@ func New(cfg *config.Config) (*App, error) {
 		DB:           database,
 		Agents:       agentRegistry,
 		ThreadAgents: threadAgents,
+		Turns:        routes.NewTurnManager(),
 		Extensions:   extensions.NewRegistry(),
 		SSE:          broker,
 	}
@@ -157,7 +159,7 @@ func New(cfg *config.Config) (*App, error) {
 	r.Route("/hashtag", routes.Hashtags(database))
 	r.Route("/media", routes.Media(database))
 	r.Route("/workspace", routes.Workspace(workspaceDir(), database))
-	r.Route("/agent", routes.Agents(agentRegistry, threadAgents, database, broker))
+	r.Route("/agent", routes.Agents(agentRegistry, threadAgents, database, broker, app.Turns))
 	r.Route("/api/sessions", routes.Sessions(database, broker, agentRegistry, threadAgents))
 	r.Route("/api/keychain", routes.Keychain(database))
 	r.Post("/agent/open-file", routes.OpenFileHandler(broker))
@@ -336,7 +338,7 @@ func (app *App) Run(ctx context.Context) error {
 		return err
 	}
 	defer app.shutdownAgents()
-	app.forwardAgentEvents(ctx)
+	app.forwardAgentEvents(ctx, app.Turns)
 
 	// Initialize extensions
 	if err := app.Extensions.InitAll(ctx); err != nil {
@@ -424,13 +426,37 @@ func (app *App) persistTurnEvent(event agent.Event) (sse.Event, error) {
 	return sse.Event{ID: stored.Sequence, Type: stored.Type, Data: data}, nil
 }
 
-func (app *App) forwardAgentEvents(ctx context.Context) {
+func (app *App) forwardAgentEvents(ctx context.Context, turnMgr *routes.TurnManager) {
 	go func() {
 		for {
 			select {
 			case event, ok := <-app.ThreadAgents.Events():
 				if !ok {
 					return
+				}
+				if data, ok := event.Data.(map[string]interface{}); ok {
+					turnID, _ := data["turn_id"].(string)
+					if turnID != "" {
+						text, _ := data["text"].(string)
+						mode, _ := data["mode"].(string)
+						switch value := data["value"].(type) {
+						case map[string]interface{}:
+							if nested, ok := value["text"].(string); ok {
+								text = nested
+							}
+							if nested, ok := value["mode"].(string); ok {
+								mode = nested
+							}
+						case map[string]string:
+							if nested := value["text"]; nested != "" {
+								text = nested
+							}
+							if nested := value["mode"]; nested != "" {
+								mode = nested
+							}
+						}
+						turnMgr.Update(turnID, strings.TrimPrefix(event.Type, "agent_"), text, mode)
+					}
 				}
 				persisted, err := app.persistTurnEvent(event)
 				if err != nil {

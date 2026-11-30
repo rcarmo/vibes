@@ -31,7 +31,7 @@ func NewTurnManager() *TurnManager {
 }
 
 // Update adds content to an active turn.
-func (tm *TurnManager) Update(turnID, eventType, text string) {
+func (tm *TurnManager) Update(turnID, eventType, text string, mode ...string) {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
 
@@ -41,11 +41,20 @@ func (tm *TurnManager) Update(turnID, eventType, text string) {
 		tm.turns[turnID] = tc
 	}
 
+	replace := len(mode) > 0 && mode[0] == "replace"
 	switch eventType {
 	case "draft":
-		tc.Draft += text
+		if replace {
+			tc.Draft = text
+		} else {
+			tc.Draft += text
+		}
 	case "thought":
-		tc.Thought += text
+		if replace {
+			tc.Thought = text
+		} else {
+			tc.Thought += text
+		}
 	case "plan":
 		tc.Plan = text
 	case "status":

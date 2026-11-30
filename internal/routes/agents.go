@@ -18,11 +18,14 @@ import (
 )
 
 // Agents mounts agent-related routes.
-func Agents(registry *agent.Registry, threadAgents *agent.ThreadManager, database *db.DB, broker *sse.Broker) func(r chi.Router) {
+func Agents(registry *agent.Registry, threadAgents *agent.ThreadManager, database *db.DB, broker *sse.Broker, externalTurnMgr ...*TurnManager) func(r chi.Router) {
 	permissionBroker := NewPermissionBroker(broker, 30*time.Second, database)
 	wireACPPermissionHandlers(registry, threadAgents, permissionBroker)
 	queue := NewFollowUpQueue()
 	turnMgr := NewTurnManager()
+	if len(externalTurnMgr) > 0 && externalTurnMgr[0] != nil {
+		turnMgr = externalTurnMgr[0]
+	}
 	return func(r chi.Router) {
 		r.Post("/side-prompt/stream", streamSidePrompt(registry, threadAgents, database, broker))
 		r.Get("/", listAgents(registry))

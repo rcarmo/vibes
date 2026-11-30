@@ -21,6 +21,11 @@ func TestTurnManager(t *testing.T) {
 		t.Errorf("Thought = %q", tc.Thought)
 	}
 
+	tm.Update("turn-1", "thought", "snapshot", "replace")
+	if got := tm.Get("turn-1").Thought; got != "snapshot" {
+		t.Fatalf("replace Thought = %q, want snapshot", got)
+	}
+
 	// Unknown turn returns empty
 	tc2 := tm.Get("nonexistent")
 	if tc2.Draft != "" {

@@ -111,8 +111,8 @@ export function AgentStatus({
     onExpandPanel,
     onPanelExpandedChange,
 }: AgentStatusProps) {
-    const THOUGHT_MAX_LINES = 8;
-    const DRAFT_MAX_LINES = 8;
+    const THOUGHT_MAX_LINES = 9;
+    const DRAFT_MAX_LINES = 9;
     const PREVIEW_MAX_CHARS_PER_LINE = 160;
 
     const normalizePreview = (value: string | PreviewPayload | null | undefined): NormalizedPreview => {
@@ -141,7 +141,7 @@ export function AgentStatus({
             return { text: '', omitted: 0, totalLines, visibleLines: 0 };
         }
         const lines = value.split('\n');
-        const clipped = lines.length > maxLines ? lines.slice(0, maxLines).join('\n') : value;
+        const clipped = lines.length > maxLines ? lines.slice(-maxLines).join('\n') : value;
         const totalLines = Number.isFinite(totalLinesOverride) ? Number(totalLinesOverride) : lines.reduce((acc: number, line: string) => acc + countSoftLines(line), 0);
         const visibleLines = clipped
             ? clipped.split('\n').reduce((acc: number, line: string) => acc + countSoftLines(line), 0)
@@ -158,6 +158,11 @@ export function AgentStatus({
     const hasDraft = Boolean(draftInfo.text) || draftInfo.totalLines > 0;
 
     const [expandedPanels, setExpandedPanels] = useState(new Set() as Set<PanelKey>);
+    useEffect(() => {
+        const collapse = (event: KeyboardEvent) => { if (event.key === 'Escape') setExpandedPanels(new Set()); };
+        document.addEventListener('keydown', collapse);
+        return () => document.removeEventListener('keydown', collapse);
+    }, []);
     const toggleExpand = (key: PanelKey) => {
         setExpandedPanels((prev: Set<PanelKey>) => {
             const next = new Set(prev);
@@ -236,12 +241,12 @@ export function AgentStatus({
                     dangerouslySetInnerHTML=${{ __html: renderThinking(truncated.text) }}
                 />
                 ${!isExpanded && truncated.omitted > 0 && html`
-                    <button class="agent-thinking-truncation" onClick=${handleExpand}>
+                    <button class="agent-thinking-truncation" title=${panelKey === 'thought' ? 'Thoughts' : 'Draft'} aria-label=${`More ${panelTitle}`} onClick=${handleExpand}>
                         ▸ ${truncated.omitted} more lines
                     </button>
                 `}
-                ${isExpanded && truncated.omitted === 0 && html`
-                    <button class="agent-thinking-truncation" onClick=${handleExpand}>
+                ${isExpanded && html`
+                    <button class="agent-thinking-truncation" title=${panelKey === 'thought' ? 'Thoughts' : 'Draft'} aria-label=${`Less ${panelTitle}`} onClick=${handleExpand}>
                         ▴ show less
                     </button>
                 `}
