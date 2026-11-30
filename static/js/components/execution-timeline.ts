@@ -66,6 +66,8 @@ export function ExecutionTimeline({ sessionId, turnId, threadId, onClose }) {
     const [error, setError] = useState('');
     const [zoom, setZoom] = useState(25);
     const requestRef = useRef(0);
+    const afterRef = useRef(0);
+    afterRef.current = after;
 
     const load = useCallback(async (cursor = 0, append = false) => {
         const request = ++requestRef.current;
@@ -89,7 +91,16 @@ export function ExecutionTimeline({ sessionId, turnId, threadId, onClose }) {
         }
     }, [sessionId, threadId, turnId]);
 
-    useEffect(() => { setEvents([]); setAfter(0); void load(0, false); return () => { requestRef.current++; }; }, [load]);
+    useEffect(() => {
+        afterRef.current = 0;
+        setEvents([]); setAfter(0); void load(0, false);
+        const refresh = (event: Event) => {
+            const detail = (event as CustomEvent)?.detail;
+            if (!detail || detail.turn_id === turnId) void load(afterRef.current, true);
+        };
+        window.addEventListener('vibes:execution-updated', refresh);
+        return () => { requestRef.current++; window.removeEventListener('vibes:execution-updated', refresh); };
+    }, [load, turnId]);
     const turns = useMemo(() => projectExecutionTurns(events), [events]);
     return html`
         <section class="execution-timeline" role="dialog" aria-label="Execution timeline">

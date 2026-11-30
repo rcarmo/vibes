@@ -1940,6 +1940,9 @@ function App() {
         if (eventSessionId && eventSessionId !== sessionIdRef.current) return;
         if (eventType === 'agent_status' && lastAgentResponseRef.current?.turnId === data?.turn_id) return;
         const turnId = data?.turn_id;
+        if (turnId && (eventType.startsWith('agent_') || eventType === 'agent_response')) {
+            window.dispatchEvent(new CustomEvent('vibes:execution-updated', { detail: { turn_id: turnId } }));
+        }
         if (data?.value && typeof data.value === 'object') data = { ...data.value, session_id: data.session_id, turn_id: data.turn_id, thread_id: data.thread_id, backend_id: data.backend_id };
 
         if (eventType === 'connected') {
