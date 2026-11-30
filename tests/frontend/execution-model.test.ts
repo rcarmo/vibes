@@ -26,6 +26,16 @@ describe('execution projection', () => {
     expect(turns[1].tools[0].end).toBeUndefined();
   });
 
+  test('closes approval bands from committed request and resolution events', () => {
+    const turns = projectExecutionTurns([
+      { ...base, sequence: 1, type: 'agent_request', details: { type: 'requested', request_id: 'approval-1' } },
+      { ...base, sequence: 2, type: 'agent_request', details: { type: 'resolved', request_id: 'approval-1', status: 'allow_once' }, at: '2026-11-30T20:00:01.250Z' },
+    ]);
+    expect(turns[0].approvals).toHaveLength(1);
+    expect(turns[0].approvals[0].status).toBe('approved');
+    expect(turns[0].approvals[0].resolved! - turns[0].approvals[0].requested).toBeCloseTo(1.25, 6);
+  });
+
   test('deduplicates tool lifecycle by stable id without changing sequence order', () => {
     const turns = projectExecutionTurns([
       { ...base, sequence: 1, type: 'agent_status', details: { type: 'tool_call', tool_call_id: 'same', title: 'bash' } },

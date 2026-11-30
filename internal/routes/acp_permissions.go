@@ -15,6 +15,10 @@ type acpPermissionProvider interface {
 	SetPermissionHandler(acp.PermissionHandler)
 }
 
+type acpPermissionEventProvider interface {
+	SetPermissionEventRecorder(func(string, acp.PermissionRequest, string, error))
+}
+
 type acpLocalServiceAuditProvider interface {
 	SetLocalServiceAuditRecorder(acp.LocalServiceAuditRecorder)
 }
@@ -33,6 +37,24 @@ func wireACPPermissionHandlers(registry *agent.Registry, threadAgents *agent.Thr
 				return broker.Request(req.ID, req.Method, req.Title, options)
 			})
 		}
+		if p, ok := provider.(acpPermissionEventProvider); ok {
+			p.SetPermissionEventRecorder(func(phase string, req acp.PermissionRequest, outcome string, err error) {
+				turn := threadAgentsSnapshotTurn(threadAgents, provider.ID())
+				if turn.SessionID == "" || turn.TurnID == "" {
+					return
+				}
+				data := map[string]any{"type": phase, "request_id": req.ID, "title": req.Title, "session_id": turn.SessionID, "turn_id": turn.TurnID, "thread_id": turn.ThreadID}
+				if phase == "resolved" {
+					data["status"] = outcome
+					if err != nil {
+						data["is_error"] = true
+					}
+				}
+				if stored, storeErr := broker.whitelistDB.StoreTurnEvent(turn.SessionID, turn.ThreadID, turn.TurnID, provider.ID(), turn.Generation, "agent_request", data); storeErr == nil {
+					broker.sseBrk.Broadcast(sse.Event{ID: stored.Sequence, Type: stored.Type, Data: data})
+				}
+			})
+		}
 		if p, ok := provider.(acpLocalServiceAuditProvider); ok {
 			p.SetLocalServiceAuditRecorder(acp.LocalServiceAuditRecorderFunc(func(event acp.LocalServiceAuditEvent) {
 				broadcastLocalServiceAudit(broker, event)
@@ -49,6 +71,18 @@ func wireACPPermissionHandlers(registry *agent.Registry, threadAgents *agent.Thr
 			threadAgents.ConfigureProvider(id, configure)
 		}
 	}
+}
+
+func threadAgentsSnapshotTurn(threads *agent.ThreadManager, backendID string) agent.TurnScope {
+	if threads == nil {
+		return agent.TurnScope{}
+	}
+	for _, turn := range threads.Snapshot() {
+		if turn.BackendID == backendID && turn.TurnID != "" {
+			return agent.TurnScope{SessionID: turn.SessionID, TurnID: turn.TurnID, ThreadID: turn.ThreadID, BackendID: turn.BackendID, Generation: turn.Generation}
+		}
+	}
+	return agent.TurnScope{}
 }
 
 func isACPLocalServicePermission(req acp.PermissionRequest) bool {

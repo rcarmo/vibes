@@ -77,6 +77,7 @@ type Provider struct {
 	capabilities              AgentCapabilities
 	sessionMetadata           agent.ProviderSessionMetadata
 	permissionHandler         PermissionHandler
+	permissionEventRecorder   func(string, PermissionRequest, string, error)
 	localServiceAuditRecorder LocalServiceAuditRecorder
 }
 

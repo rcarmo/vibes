@@ -33,6 +33,21 @@ func (p *Provider) SetPermissionHandler(handler PermissionHandler) {
 	p.permissionHandler = handler
 }
 
+func (p *Provider) SetPermissionEventRecorder(recorder func(string, PermissionRequest, string, error)) {
+	p.mu.Lock()
+	p.permissionEventRecorder = recorder
+	p.mu.Unlock()
+}
+
+func (p *Provider) recordPermissionEvent(phase string, req PermissionRequest, outcome string, err error) {
+	p.mu.RLock()
+	recorder := p.permissionEventRecorder
+	p.mu.RUnlock()
+	if recorder != nil {
+		recorder(phase, req, outcome, err)
+	}
+}
+
 func (p *Provider) requestPermission(params map[string]interface{}) (map[string]interface{}, error) {
 	handler := p.getPermissionHandler()
 	if handler == nil {
@@ -42,7 +57,9 @@ func (p *Provider) requestPermission(params map[string]interface{}) (map[string]
 	if len(req.Options) == 0 {
 		return nil, errors.New("permission request has no options")
 	}
+	p.recordPermissionEvent("requested", req, "", nil)
 	selected, err := handler(req)
+	p.recordPermissionEvent("resolved", req, selected, err)
 	if err != nil {
 		return map[string]interface{}{
 			"outcome": map[string]interface{}{"outcome": "cancelled"},

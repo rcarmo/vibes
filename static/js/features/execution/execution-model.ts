@@ -84,7 +84,12 @@ export function projectExecutionTurns(events: ExecutionEvent[]): TimingTurn[] {
         if (event.type === 'agent_response') turn.status = 'done';
         if (event.type === 'agent_request') {
             const requestId = detailString(event, 'request_id') || id || `approval-${event.sequence}`;
-            turn.approvals.push({ index: event.sequence, requested: at as number, status: 'pending', tool: requestId });
+            if (detailString(event, 'type') === 'resolved') {
+                const approval = [...turn.approvals].reverse().find((candidate) => candidate.status === 'pending' && candidate.tool === requestId);
+                if (approval) { approval.resolved = at; approval.status = detailString(event, 'status') === 'cancelled' ? 'denied' : 'approved'; }
+            } else {
+                turn.approvals.push({ index: event.sequence, requested: at as number, status: 'pending', tool: requestId });
+            }
         }
         if (event.type === 'agent_request_timeout') {
             const requestId = detailString(event, 'request_id') || detailString(event, 'id');
