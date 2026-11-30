@@ -724,7 +724,7 @@ function Post({
                                 <svg viewBox="0 0 24 24"><path d="M14.59 2.59c-.38-.38-.89-.59-1.42-.59H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8.83c0-.53-.21-1.04-.59-1.41l-4.82-4.83zM15 18H9v-2h6v2zm0-4H9v-2h6v2zm-2-6V3.5L18.5 9H13z"/></svg>
                                 Copy as markdown
                             </button>
-                            ${isAgent && data.turn_id && onOpenExecution && html`
+                            ${isAgent && onOpenExecution && html`
                                 <button onClick=${(event) => { event.stopPropagation(); onOpenExecution(post); setMenuOpen(false); }}>
                                     Execution
                                 </button>

@@ -2714,7 +2714,7 @@ function App() {
                     onPostClick=${undefined}
                     onDeletePost=${handleDeletePost}
                     onOpenAttachmentPreview=${handleOpenAttachmentPreview}
-                    onOpenExecution=${(post) => setExecutionTurn({ turnId: String(post.data?.turn_id || ''), threadId: Number(post.data?.thread_id) || undefined })}
+                    onOpenExecution=${(post) => setExecutionTurn({ turnId: String(post.data?.turn_id || ''), threadId: Number(post.data?.thread_id) || Number(post.thread_id) || undefined })}
                     emptyMessage=${currentHashtag ? `No posts with #${currentHashtag}` : searchQuery ? `No results for "${searchQuery}"` : undefined}
                     agents=${agents}
                     user=${userProfile}
