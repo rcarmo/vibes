@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +26,7 @@ func Sessions(database *db.DB, broker *sse.Broker, registry *agent.Registry, thr
 		r.Post("/", mutateClassicSession(database, broker, registry))
 		r.Get("/{id}", getClassicSession(database))
 		r.Get("/{id}/model", getSessionModel(database))
+		r.Get("/{id}/execution", getSessionExecution(database))
 		r.Get("/{id}/compaction", getSessionCompaction(database))
 		r.Post("/{id}/compaction", startSessionCompaction(database, broker, threads))
 		r.Patch("/{id}", mutateClassicSession(database, broker, registry))
@@ -138,6 +140,125 @@ func listClassicSessions(database *db.DB) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "no-store")
 		jsonResp(w, map[string]any{"sessions": sessions, "runtime_isolation": false})
 	}
+}
+
+type executionEvent struct {
+	Sequence          int64          `json:"sequence"`
+	ThreadID          int64          `json:"thread_id"`
+	TurnID            string         `json:"turn_id"`
+	BackendID         string         `json:"backend_id"`
+	BackendGeneration int            `json:"backend_generation"`
+	Type              string         `json:"type"`
+	At                string         `json:"at"`
+	Details           map[string]any `json:"details,omitempty"`
+}
+
+func getSessionExecution(database *db.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sessionID := chi.URLParam(r, "id")
+		if _, err := database.GetSession(sessionID); err != nil {
+			sessionError(w, err)
+			return
+		}
+		allowed := map[string]bool{"after": true, "limit": true, "thread_id": true, "turn_id": true}
+		for key := range r.URL.Query() {
+			if !allowed[key] {
+				jsonError(w, "Unknown execution query fields", http.StatusBadRequest)
+				return
+			}
+		}
+		after, err := parseNonNegativeInt64(r.URL.Query().Get("after"), "after")
+		if err != nil {
+			jsonError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		limit, err := parseOptionalLimit(r.URL.Query().Get("limit"), 100)
+		if err != nil {
+			jsonError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		threadID, err := parseNonNegativeInt64(r.URL.Query().Get("thread_id"), "thread_id")
+		if err != nil {
+			jsonError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		turnID := strings.TrimSpace(r.URL.Query().Get("turn_id"))
+		events, err := database.ListTurnEvents(sessionID, after, threadID, turnID, limit+1)
+		if err != nil {
+			jsonError(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		hasMore := len(events) > limit
+		if hasMore {
+			events = events[:limit]
+		}
+		out := make([]executionEvent, 0, len(events))
+		for _, event := range events {
+			out = append(out, projectExecutionEvent(event))
+		}
+		next := after
+		if len(events) > 0 {
+			next = events[len(events)-1].Sequence
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		jsonResp(w, map[string]any{"events": out, "next_after": next, "has_more": hasMore})
+	}
+}
+
+func parseNonNegativeInt64(raw, name string) (int64, error) {
+	if raw == "" {
+		return 0, nil
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || value < 0 {
+		return 0, fmt.Errorf("invalid %s", name)
+	}
+	return value, nil
+}
+
+func parseOptionalLimit(raw string, fallback int) (int, error) {
+	if raw == "" {
+		return fallback, nil
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < 1 || value > 200 {
+		return 0, errors.New("invalid limit")
+	}
+	return value, nil
+}
+
+func projectExecutionEvent(event db.TurnEvent) executionEvent {
+	out := executionEvent{Sequence: event.Sequence, ThreadID: event.ThreadID, TurnID: event.TurnID, BackendID: event.BackendID, BackendGeneration: event.BackendGeneration, Type: event.Type, At: event.CreatedAt}
+	var raw map[string]any
+	if err := json.Unmarshal(event.Data, &raw); err != nil {
+		return out
+	}
+	out.Details = make(map[string]any)
+	copyText := func(key string) {
+		if value, ok := raw[key].(string); ok && value != "" {
+			out.Details[key] = value
+		}
+	}
+	copyNumber := func(key string) {
+		if value, ok := raw[key].(float64); ok {
+			out.Details[key] = value
+		}
+	}
+	for _, key := range []string{"type", "title", "status", "tool_call_id", "kind", "mode"} {
+		copyText(key)
+	}
+	for _, key := range []string{"is_error"} {
+		if value, ok := raw[key].(bool); ok {
+			out.Details[key] = value
+		}
+	}
+	for _, key := range []string{"duration_ms", "started_at", "finished_at"} {
+		copyNumber(key)
+	}
+	if len(out.Details) == 0 {
+		out.Details = nil
+	}
+	return out
 }
 
 func getSessionModel(database *db.DB) http.HandlerFunc {

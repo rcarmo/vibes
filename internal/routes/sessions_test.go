@@ -3,6 +3,7 @@ package routes
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -110,6 +111,65 @@ func TestSessionCompactionSnapshotAndReplay(t *testing.T) {
 	}
 	if body := replay.Body.String(); !bytes.Contains([]byte(body), []byte("No compaction snapshot")) {
 		t.Fatalf("replay body=%s", body)
+	}
+}
+
+func TestSessionExecutionIsPagedScopedAndRedacted(t *testing.T) {
+	router, database := sessionRouter(t)
+	defer database.Close()
+	other, err := database.CreateSession("Other", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := database.StoreTurnEvent("default", 7, "turn-a", "codex", 3, "agent_status", map[string]any{"type": "tool_call", "title": "bash", "tool_call_id": "call-1", "raw_input": map[string]any{"command": "secret"}, "text": "private draft"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := database.StoreTurnEvent("default", 7, "turn-a", "codex", 3, "agent_status", map[string]any{"type": "tool_result", "title": "bash", "tool_call_id": "call-1", "duration_ms": 125.5, "result": "secret output"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.StoreTurnEvent(other.ID, 8, "turn-b", "pi", 1, "agent_status", map[string]any{"type": "thinking"}); err != nil {
+		t.Fatal(err)
+	}
+	out := callSession(t, router, http.MethodGet, "/api/sessions/default/execution?limit=1", nil)
+	if out.Code != http.StatusOK {
+		t.Fatalf("page=%d %s", out.Code, out.Body.String())
+	}
+	var page struct {
+		Events    []executionEvent `json:"events"`
+		NextAfter int64            `json:"next_after"`
+		HasMore   bool             `json:"has_more"`
+	}
+	if err := json.Unmarshal(out.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Events) != 1 || page.NextAfter != first.Sequence || !page.HasMore {
+		t.Fatalf("page=%#v", page)
+	}
+	if page.Events[0].At == "" || page.Events[0].Details["tool_call_id"] != "call-1" {
+		t.Fatalf("event=%#v", page.Events[0])
+	}
+	if bytes.Contains(out.Body.Bytes(), []byte("private draft")) || bytes.Contains(out.Body.Bytes(), []byte("raw_input")) || bytes.Contains(out.Body.Bytes(), []byte("secret")) {
+		t.Fatalf("unredacted=%s", out.Body.String())
+	}
+	out = callSession(t, router, http.MethodGet, fmt.Sprintf("/api/sessions/default/execution?after=%d&thread_id=7&turn_id=turn-a", first.Sequence), nil)
+	if out.Code != http.StatusOK {
+		t.Fatalf("second=%d %s", out.Code, out.Body.String())
+	}
+	if err := json.Unmarshal(out.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Events) != 1 || page.Events[0].Sequence != second.Sequence || page.HasMore {
+		t.Fatalf("second page=%#v", page)
+	}
+	for _, path := range []string{"/api/sessions/default/execution?after=-1", "/api/sessions/default/execution?limit=0", "/api/sessions/default/execution?limit=501", "/api/sessions/default/execution?thread_id=nope", "/api/sessions/default/execution?extra=1"} {
+		if got := callSession(t, router, http.MethodGet, path, nil).Code; got != http.StatusBadRequest {
+			t.Fatalf("%s=%d", path, got)
+		}
+	}
+	if got := callSession(t, router, http.MethodGet, "/api/sessions/missing/execution", nil).Code; got != http.StatusNotFound {
+		t.Fatalf("missing=%d", got)
 	}
 }
 

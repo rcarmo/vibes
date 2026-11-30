@@ -28,6 +28,36 @@ func TestTurnEventsPersistAndReplayInOrder(t *testing.T) {
 	}
 }
 
+func TestTurnEventListSupportsThreadAndTurnScope(t *testing.T) {
+	database, err := Open(t.TempDir() + "/events.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	for _, event := range []struct {
+		thread int64
+		turn   string
+	}{{1, "turn-a"}, {2, "turn-b"}, {1, "turn-c"}} {
+		if _, err := database.StoreTurnEvent("default", event.thread, event.turn, "codex", 1, "agent_status", map[string]any{"type": "thinking"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	events, err := database.ListTurnEvents("default", 0, 1, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 2 || events[0].TurnID != "turn-a" || events[1].TurnID != "turn-c" {
+		t.Fatalf("thread events=%#v", events)
+	}
+	events, err = database.ListTurnEvents("default", 0, 0, "turn-b", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].ThreadID != 2 {
+		t.Fatalf("turn events=%#v", events)
+	}
+}
+
 func TestTurnEventReplayIsSessionScoped(t *testing.T) {
 	database, err := Open(t.TempDir() + "/events.db")
 	if err != nil {
