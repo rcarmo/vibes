@@ -188,6 +188,7 @@ export function WorkspaceEditor({
     const initialContentRef = useRef(savedContent ?? content ?? '');
     const [dirty, setDirty] = useState(false);
     const resettingRef = useRef(false);
+    const externalUpdateRef = useRef(false);
 
     const themeCompartment = useMemo(() => new Compartment(), []);
     const whitespaceCompartment = useMemo(() => new Compartment(), []);
@@ -341,7 +342,7 @@ export function WorkspaceEditor({
             ]),
 
             EditorView.updateListener.of((update: CodeMirrorUpdateLike) => {
-                if (update.docChanged && !resettingRef.current) updateDirty();
+                if (update.docChanged && !resettingRef.current && !externalUpdateRef.current) updateDirty();
             }),
             EditorView.theme({
                 '&': { height: '100%', fontFamily: MONO_STACK },
@@ -382,12 +383,15 @@ export function WorkspaceEditor({
     }, [path]);
 
     useEffect(() => {
-        if (!savedAt) return;
+        const next = savedContent ?? '';
         const view = viewRef.current;
-        if (!view) return;
-        initialContentRef.current = view.state.doc.toString();
+        if (!view || dirty || next === view.state.doc.toString()) return;
+        externalUpdateRef.current = true;
+        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next } });
+        initialContentRef.current = next;
         setDirty(false);
-    }, [savedAt]);
+        externalUpdateRef.current = false;
+    }, [savedContent]);
 
     const handleToggleVim = useCallback(() => {
         setVimEnabled((prev: boolean) => !prev);

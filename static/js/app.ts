@@ -921,14 +921,25 @@ function App() {
         setEditorTabs((prev) => prev.map((tab) => (
             tab.id === path ? { ...tab, saving: true, saveError: null } : tab
         )));
+        const savingSnapshot = content;
         try {
-            const resp = await updateWorkspaceFile(path, content, expectedMtime === null ? null : (expectedMtime ?? currentTab?.mtime ?? null));
+            const resp = await updateWorkspaceFile(path, savingSnapshot, expectedMtime === null ? null : (expectedMtime ?? currentTab?.mtime ?? null));
             const savedAt = Date.now();
-            setEditorTabs((prev) => prev.map((tab) => (
-                tab.id === path
-                    ? { ...tab, content, savedContent: content, dirty: false, saving: false, saveError: null, conflict: false, savedAt, mtime: resp?.mtime || tab.mtime }
-                    : tab
-            )));
+            setEditorTabs((prev) => prev.map((tab) => {
+                if (tab.id !== path) return tab;
+                const hasNewerEdits = tab.content !== savingSnapshot;
+                return {
+                    ...tab,
+                    content: tab.content,
+                    savedContent: savingSnapshot,
+                    dirty: hasNewerEdits,
+                    saving: false,
+                    saveError: null,
+                    conflict: false,
+                    savedAt,
+                    mtime: resp?.mtime || tab.mtime,
+                };
+            }));
         } catch (err) {
             const conflict = err?.status === 409;
             setEditorTabs((prev) => prev.map((tab) => (
@@ -984,17 +995,20 @@ function App() {
 
     useEffect(() => {
         const tab = editorTabs.find((item) => item.id === activeEditorTabId) || null;
-        if (!tab?.id || !tab.dirty || tab.mtime == null) return;
+        if (!tab?.id || tab.mtime == null || tab.saving) return;
         let cancelled = false;
         const check = async () => {
             try {
-                const remote = await getWorkspaceFile(tab.id, 1, 'edit');
-                if (!cancelled && remote?.mtime != null && remote.mtime !== tab.mtime) {
-                    setEditorTabs((prev) => prev.map((item) => item.id === tab.id && item.mtime === tab.mtime ? { ...item, conflict: true, saveError: 'file changed on disk' } : item));
-                }
+                const remote = await getWorkspaceFile(tab.id, 5_000_000, 'edit');
+                if (cancelled || remote?.mtime == null || remote.mtime === tab.mtime) return;
+                setEditorTabs((prev) => prev.map((item) => {
+                    if (item.id !== tab.id || item.mtime !== tab.mtime) return item;
+                    if (item.dirty) return { ...item, conflict: true, saveError: 'file changed on disk' };
+                    const next = remote.text || '';
+                    return { ...item, content: next, savedContent: next, dirty: false, saveError: null, conflict: false, mtime: remote.mtime };
+                }));
             } catch { /* next poll retries */ }
         };
-        void check();
         const timer = setInterval(check, 1000);
         return () => { cancelled = true; clearInterval(timer); };
     }, [activeEditorTabId, editorTabs]);
@@ -1046,7 +1060,7 @@ function App() {
         const w = 820, h = 620;
         const left = Math.round((screen.width - w) / 2);
         const top = Math.round((screen.height - h) / 2);
-        window.open(url, `vibes-editor-${tabId}`,
+        const detached = window.open(url, `vibes-editor-${tabId}`,
             `width=${w},height=${h},left=${left},top=${top},toolbar=no,menubar=no,location=no,status=no`);
         // Remove the tab from this window
         setEditorTabs((prev) => prev.filter((t) => t.id !== tabId));
@@ -1055,6 +1069,18 @@ function App() {
             const remaining = editorTabs.filter((t) => t.id !== tabId);
             return remaining[remaining.length - 1]?.id || null;
         });
+        if (detached) {
+            const restore = setInterval(() => {
+                if (!detached.closed) return;
+                clearInterval(restore);
+                setEditorTabs((prev) => prev.some((item) => item.id === tabId) ? prev : [...prev, tab || {
+                    id: tabId, path: tabId, label: tabId.split('/').pop() || tabId, content: '', savedContent: '', loading: false,
+                    error: null, dirty: false, pinned: false, saving: false, saveError: null, savedAt: null, mtime: null,
+                    isMarkdown: isMarkdownPath(tabId),
+                }]);
+                setActiveEditorTabId(tabId);
+            }, 300);
+        }
     }, [editorTabs]);
 
     // Open editor from URL params on startup (?editor=path, optional ?popout=1)
@@ -1093,6 +1119,7 @@ function App() {
                     saving: false,
                     saveError: null,
                     savedAt: null,
+                    mtime: transferred.mtime || null,
                     isMarkdown: isMarkdownPath(editorPath),
                 }];
             });
@@ -2519,7 +2546,7 @@ function App() {
                         zenMode=${zenMode}
                     />
                     <${WorkspaceEditor}
-                        key=${`${activeEditorTab?.id || 'editor'}:${activeEditorTab?.mtime || ''}`}
+                        key=${`${activeEditorTab?.id || 'editor'}:${activeEditorTab?.loading ? 'loading' : 'ready'}` }
                         path=${activeEditorTab?.path}
                         content=${activeEditorTab?.content}
                         savedContent=${activeEditorTab?.savedContent}
