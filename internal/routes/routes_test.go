@@ -112,8 +112,8 @@ func TestDeletePost(t *testing.T) {
 
 	// Delete
 	w = doJSON(r, "DELETE", "/post/"+itoa(id), nil)
-	if w.Code != 204 {
-		t.Errorf("delete status = %d, want 204", w.Code)
+	if w.Code != 200 {
+		t.Errorf("delete status = %d, want 200", w.Code)
 	}
 
 	// Verify gone

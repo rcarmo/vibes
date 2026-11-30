@@ -229,7 +229,8 @@ func deletePost(database *db.DB) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		w.Header().Set("Content-Type", "application/json")
+		jsonResp(w, map[string]any{"ids": ids})
 	}
 }
 

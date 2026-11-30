@@ -3,36 +3,6 @@
   "fixturesVibes": "v0.3.0",
   "skips": [
     {
-      "id": "@ux-chat-lifecycle-001",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime fails the @ux-chat-lifecycle-001 Classic compliance journey in a fresh deterministic fixture lifecycle.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-chat-lifecycle-002",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime fails the @ux-chat-lifecycle-002 Classic compliance journey in a fresh deterministic fixture lifecycle.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-chat-lifecycle-003",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime fails the @ux-chat-lifecycle-003 Classic compliance journey in a fresh deterministic fixture lifecycle.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-chat-lifecycle-004",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime does not render the deterministic fixture-model Markdown reply as a persisted agent post after reload in any shared browser project.",
-      "issue": "https://github.com/rcarmo/vibes/issues/16"
-    },
-    {
-      "id": "@ux-chat-lifecycle-005",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime fails the @ux-chat-lifecycle-005 Classic compliance journey in a fresh deterministic fixture lifecycle.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
       "id": "@ux-original-016",
       "reason": "known-defect",
       "detail": "The retained Go runtime does not reach the fixture-model gated active-turn boundary required for queued FIFO delivery in any shared browser project.",
@@ -78,30 +48,6 @@
       "id": "@ux-thoughts-005",
       "reason": "known-defect",
       "detail": "The retained Go runtime fails the @ux-thoughts-005 Classic compliance journey in a fresh deterministic fixture lifecycle.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-timeline-017",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime does not complete the fixture turn needed to exercise single-reply deletion.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-timeline-020",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime does not complete the fixture turn needed to exercise cascade confirmation.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-timeline-021",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime does not complete the fixture turn needed to exercise confirmed cascade deletion.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-timeline-022",
-      "reason": "known-defect",
-      "detail": "The retained Go runtime does not complete the fixture turn needed to exercise cancelled cascade preservation.",
       "issue": "https://github.com/rcarmo/vibes/issues/19"
     },
     {
@@ -169,18 +115,6 @@
       "reason": "capability-absent",
       "capability": "@cap-svg-render",
       "detail": "The retained Go runtime has no isolated SVG image preview surface."
-    },
-    {
-      "id": "@ux-compose-001",
-      "reason": "known-defect",
-      "detail": "The retained Go composer does not preserve a newly typed draft after the submitted content is captured.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
-    },
-    {
-      "id": "@ux-compose-003",
-      "reason": "known-defect",
-      "detail": "The retained Go composer accepts or mishandles an entirely empty submission instead of leaving the timeline unchanged.",
-      "issue": "https://github.com/rcarmo/vibes/issues/19"
     },
     {
       "id": "@ux-pwa-003",
