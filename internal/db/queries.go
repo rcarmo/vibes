@@ -1,9 +1,13 @@
 package db
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -248,6 +252,11 @@ func (db *DB) SetUserProfile(profile UserProfile) error {
 	return err
 }
 
+func sha256String(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
+
 type SessionPlan struct {
 	Markdown  string `json:"markdown"`
 	Revision  int64  `json:"revision"`
@@ -263,13 +272,99 @@ func (db *DB) GetSessionPlan(sessionID string) (SessionPlan, error) {
 	return plan, err
 }
 
-func (db *DB) SetSessionPlan(sessionID, markdown string) (SessionPlan, error) {
+var ErrPlanRevisionConflict = errors.New("plan revision conflict")
+
+func (db *DB) SetSessionPlan(sessionID, markdown string, expectedRevision ...int64) (SessionPlan, error) {
+	if len(expectedRevision) == 0 {
+		return db.setSessionPlanUnconditional(sessionID, markdown)
+	}
+	expected := expectedRevision[0]
+	result, err := db.Exec(`UPDATE session_plans SET markdown=?, revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE session_id=? AND revision=?`, markdown, sessionID, expected)
+	if err != nil {
+		return SessionPlan{}, err
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return SessionPlan{}, err
+	}
+	if updated == 0 {
+		result, err = db.Exec(`INSERT INTO session_plans(session_id, markdown, revision) SELECT ?, ?, 1 WHERE NOT EXISTS (SELECT 1 FROM session_plans WHERE session_id=?) AND ?=1`, sessionID, markdown, sessionID, expected)
+		if err != nil {
+			return SessionPlan{}, err
+		}
+		if inserted, _ := result.RowsAffected(); inserted == 0 {
+			return SessionPlan{}, ErrPlanRevisionConflict
+		}
+	}
+	return db.GetSessionPlan(sessionID)
+}
+
+func (db *DB) setSessionPlanUnconditional(sessionID, markdown string) (SessionPlan, error) {
 	_, err := db.Exec(`INSERT INTO session_plans(session_id, markdown, revision) VALUES (?, ?, 1)
-		ON CONFLICT(session_id) DO UPDATE SET markdown = excluded.markdown, revision = session_plans.revision + 1, updated_at = CURRENT_TIMESTAMP`, sessionID, markdown)
+		ON CONFLICT(session_id) DO UPDATE SET markdown=excluded.markdown, revision=session_plans.revision+1, updated_at=CURRENT_TIMESTAMP`, sessionID, markdown)
 	if err != nil {
 		return SessionPlan{}, err
 	}
 	return db.GetSessionPlan(sessionID)
+}
+
+func (db *DB) ApplySessionPlan(sessionID, requestID, markdown string, expectedRevision int64) (SessionPlan, bool, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return SessionPlan{}, false, err
+	}
+	defer tx.Rollback()
+	var storedHash, storedResult string
+	err = tx.QueryRow(`SELECT fingerprint,result FROM session_plan_receipts WHERE session_id=? AND request_id=?`, sessionID, requestID).Scan(&storedHash, &storedResult)
+	fingerprint := sha256String(markdown + "\x00" + strconv.FormatInt(expectedRevision, 10))
+	if err == nil {
+		if storedHash != fingerprint {
+			return SessionPlan{}, false, ErrReceiptConflict
+		}
+		var plan SessionPlan
+		if err := json.Unmarshal([]byte(storedResult), &plan); err != nil {
+			return SessionPlan{}, false, err
+		}
+		return plan, true, tx.Commit()
+	}
+	if err != sql.ErrNoRows {
+		return SessionPlan{}, false, err
+	}
+	plan, err := db.setSessionPlanInTx(tx, sessionID, markdown, expectedRevision)
+	if err != nil {
+		return SessionPlan{}, false, err
+	}
+	encoded, err := json.Marshal(plan)
+	if err != nil {
+		return SessionPlan{}, false, err
+	}
+	if _, err := tx.Exec(`INSERT INTO session_plan_receipts(session_id,request_id,fingerprint,result) VALUES(?,?,?,?)`, sessionID, requestID, fingerprint, string(encoded)); err != nil {
+		return SessionPlan{}, false, err
+	}
+	return plan, false, tx.Commit()
+}
+
+func (db *DB) setSessionPlanInTx(tx *sql.Tx, sessionID, markdown string, expectedRevision int64) (SessionPlan, error) {
+	result, err := tx.Exec(`UPDATE session_plans SET markdown=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE session_id=? AND revision=?`, markdown, sessionID, expectedRevision)
+	if err != nil {
+		return SessionPlan{}, err
+	}
+	updated, _ := result.RowsAffected()
+	if updated == 0 && expectedRevision == 1 {
+		result, err = tx.Exec(`INSERT OR IGNORE INTO session_plans(session_id,markdown,revision) VALUES(?,?,1)`, sessionID, markdown)
+		if err != nil {
+			return SessionPlan{}, err
+		}
+		updated, _ = result.RowsAffected()
+	}
+	if updated == 0 {
+		return SessionPlan{}, ErrPlanRevisionConflict
+	}
+	var plan SessionPlan
+	if err := tx.QueryRow(`SELECT markdown,revision,updated_at FROM session_plans WHERE session_id=?`, sessionID).Scan(&plan.Markdown, &plan.Revision, &plan.UpdatedAt); err != nil {
+		return SessionPlan{}, err
+	}
+	return plan, nil
 }
 
 type AgentProfile struct {

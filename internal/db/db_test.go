@@ -1,6 +1,7 @@
 package db
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -40,6 +41,31 @@ func TestAgentProfileVersion(t *testing.T) {
 	}
 	if got.Version != 2 || got.AvatarURL != first.AvatarURL {
 		t.Fatalf("second profile = %+v", got)
+	}
+}
+
+func TestSessionPlanRevisionAndIdempotentRequest(t *testing.T) {
+	db := tempDB(t)
+	first, replayed, err := db.ApplySessionPlan("default", "request-1", "- [ ] first", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replayed || first.Revision != 1 {
+		t.Fatalf("first revision=%d", first.Revision)
+	}
+	replay, replayed, err := db.ApplySessionPlan("default", "request-1", "- [ ] first", 1)
+	if err != nil || !replayed || replay.Revision != first.Revision {
+		t.Fatalf("replay=%#v replayed=%v err=%v", replay, replayed, err)
+	}
+	if _, _, err := db.ApplySessionPlan("default", "request-1", "- [ ] changed", 1); !errors.Is(err, ErrReceiptConflict) {
+		t.Fatalf("conflict err=%v", err)
+	}
+	if _, _, err := db.ApplySessionPlan("default", "request-2", "- [ ] stale", 0); !errors.Is(err, ErrPlanRevisionConflict) {
+		t.Fatalf("stale err=%v", err)
+	}
+	second, replayed, err := db.ApplySessionPlan("default", "request-3", "- [x] first", 1)
+	if err != nil || replayed || second.Revision != 2 {
+		t.Fatalf("second=%#v replayed=%v err=%v", second, replayed, err)
 	}
 }
 

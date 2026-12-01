@@ -254,9 +254,17 @@ func jsonResp(w http.ResponseWriter, v interface{}) {
 }
 
 func jsonError(w http.ResponseWriter, msg string, code int) {
+	jsonErrorData(w, msg, code, nil)
+}
+
+func jsonErrorData(w http.ResponseWriter, msg string, code int, extra map[string]any) {
+	payload := map[string]any{"error": msg}
+	for key, value := range extra {
+		payload[key] = value
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+	json.NewEncoder(w).Encode(payload)
 }
 
 func decodeJSON(r *http.Request, v interface{}) error {

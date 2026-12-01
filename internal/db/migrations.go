@@ -6,9 +6,9 @@ import (
 	"log/slog"
 )
 
-// schemaVersion starts from Python main's schema 16 and adds Go-only durable
-// turn-event sequencing for G1 replay without changing its exported contract.
-const schemaVersion = 17
+// schemaVersion starts from Python main's schema 16 and adds Go-owned durable
+// turn-event sequencing plus revision-safe session-plan receipts.
+const schemaVersion = 18
 
 type migrationExec interface {
 	Exec(query string, args ...any) (sql.Result, error)
@@ -44,7 +44,7 @@ func (db *DB) migrate() error {
 		{1, migrateV1}, {2, migrateV2}, {3, migrateV3}, {4, migrateV4},
 		{5, migrateV5}, {6, migrateV6}, {7, migrateV7}, {8, migrateV8},
 		{9, migrateV9}, {10, migrateV10}, {11, migrateV11}, {12, migrateV12},
-		{13, migrateV13}, {15, migrateV15}, {16, migrateV16}, {17, migrateV17},
+		{13, migrateV13}, {15, migrateV15}, {16, migrateV16}, {17, migrateV17}, {18, migrateV18},
 	}
 	for _, step := range steps {
 		if current < step.version {
@@ -334,5 +334,19 @@ func migrateV17(exec migrationExec) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_turn_events_session_sequence ON turn_events(session_id, sequence)`,
 		`CREATE INDEX IF NOT EXISTS idx_turn_events_turn_sequence ON turn_events(turn_id, sequence)`,
+	)
+}
+
+func migrateV18(exec migrationExec) error {
+	return execMigration(exec,
+		`CREATE TABLE IF NOT EXISTS session_plan_receipts (
+			session_id TEXT NOT NULL REFERENCES chat_sessions(id) ON DELETE CASCADE,
+			request_id TEXT NOT NULL,
+			fingerprint TEXT NOT NULL,
+			result JSON NOT NULL,
+			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY(session_id, request_id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_session_plan_receipts_session_created ON session_plan_receipts(session_id, created_at)`,
 	)
 }

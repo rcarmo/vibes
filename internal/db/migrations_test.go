@@ -16,13 +16,13 @@ func TestParityMigrationsFreshAndReopen(t *testing.T) {
 	if err := database.QueryRow("SELECT version FROM schema_version").Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if schemaVersion != 17 {
-		t.Fatalf("Go durability version = %d, want 17", schemaVersion)
+	if schemaVersion != 18 {
+		t.Fatalf("Go durability version = %d, want 18", schemaVersion)
 	}
-	if version != 17 {
+	if version != 18 {
 		t.Fatalf("database schema version = %d", version)
 	}
-	tables := []string{"chat_sessions", "chat_session_backends", "model_preferences", "session_plans", "followup_queue", "keychain_meta", "keychain_entries", "environment_overrides", "prompt_receipts", "compaction_operations", "instance_settings", "active_turns", "turn_events"}
+	tables := []string{"chat_sessions", "chat_session_backends", "model_preferences", "session_plans", "followup_queue", "keychain_meta", "keychain_entries", "environment_overrides", "prompt_receipts", "compaction_operations", "instance_settings", "active_turns", "turn_events", "session_plan_receipts"}
 	for _, table := range tables {
 		var count int
 		if err := database.QueryRow("SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name=?", table).Scan(&count); err != nil {

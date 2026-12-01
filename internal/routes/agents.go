@@ -75,7 +75,9 @@ func Agents(registry *agent.Registry, threadAgents *agent.ThreadManager, databas
 		})
 		r.Put("/plan", func(w http.ResponseWriter, r *http.Request) {
 			var request struct {
-				Markdown string `json:"markdown"`
+				Markdown         string `json:"markdown"`
+				ExpectedRevision *int64 `json:"expected_revision"`
+				RequestID        string `json:"request_id"`
 			}
 			if err := decodeJSON(r, &request); err != nil {
 				jsonError(w, "invalid plan", 400)
@@ -85,7 +87,28 @@ func Agents(registry *agent.Registry, threadAgents *agent.ThreadManager, databas
 			if r.URL.Query().Get("session_id") == "" {
 				sessionID = currentPlanSession()
 			}
-			plan, err := database.SetSessionPlan(sessionID, request.Markdown)
+			var plan db.SessionPlan
+			var err error
+			if request.RequestID != "" {
+				if request.ExpectedRevision == nil {
+					jsonError(w, "expected_revision required with request_id", 400)
+					return
+				}
+				plan, _, err = database.ApplySessionPlan(sessionID, request.RequestID, request.Markdown, *request.ExpectedRevision)
+			} else if request.ExpectedRevision != nil {
+				plan, err = database.SetSessionPlan(sessionID, request.Markdown, *request.ExpectedRevision)
+			} else {
+				plan, err = database.SetSessionPlan(sessionID, request.Markdown)
+			}
+			if errors.Is(err, db.ErrPlanRevisionConflict) {
+				fresh, _ := database.GetSessionPlan(sessionID)
+				jsonErrorData(w, "plan revision conflict", http.StatusConflict, map[string]any{"code": "revision_conflict", "plan": fresh})
+				return
+			}
+			if errors.Is(err, db.ErrReceiptConflict) {
+				jsonError(w, "request_id conflicts with prior content", http.StatusConflict)
+				return
+			}
 			if err != nil {
 				jsonError(w, err.Error(), 500)
 				return

@@ -34,8 +34,17 @@ export function PlanSidebar({ sessionId, visible, onClose, onSubmit }) {
     const save = async () => {
         setSaving(true);
         try {
-            const response = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ markdown }) });
+            const requestId = globalThis.crypto?.randomUUID?.() || `plan-${Date.now()}-${Math.random()}`;
+            const response = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ markdown, expected_revision: revision, request_id: requestId }) });
             const data = await response.json();
+            if (response.status === 409 && data?.code === 'revision_conflict') {
+                setLoaded(false);
+                setMarkdown(String(data?.plan?.markdown || ''));
+                setSaved(String(data?.plan?.markdown || ''));
+                setRevision(Number(data?.plan?.revision) || revision);
+                setLoaded(true);
+                throw new Error('Plan changed elsewhere. Refresh and retry.');
+            }
             if (!response.ok) throw new Error(data?.error || 'Failed to save plan');
             setSaved(markdown);
             setRevision(Number(data?.revision) || revision + 1);
