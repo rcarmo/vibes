@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -56,6 +58,32 @@ func TestStdioInitializeListAndProbe(t *testing.T) {
 	structured := call.Result.StructuredContent.(map[string]any)
 	if structured["nonce"] != "nonce-1" || structured["session"] != "thread-7" {
 		t.Fatalf("result=%#v", call.Result)
+	}
+}
+
+func TestProtocolReadsInstalledSkill(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("VIBES_MCP_SKILLS_ROOT", root)
+	if err := os.MkdirAll(filepath.Join(root, "demo"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "demo", "SKILL.md"), []byte("# Demo\nUse safely."), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	input := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"vibes.read_skill","arguments":{"name":"demo"}}}` + "\n"
+	var output bytes.Buffer
+	if err := NewServer(bytes.NewBufferString(input), &output, io.Discard).ServeStdio(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var response struct {
+		Result CallResult `json:"result"`
+		Error  *rpcError  `json:"error"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Error != nil || response.Result.StructuredContent.(map[string]any)["content"] != "# Demo\nUse safely." {
+		t.Fatalf("response=%#v output=%s", response, output.String())
 	}
 }
 

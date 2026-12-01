@@ -123,19 +123,31 @@ func (s *Server) dispatch(ctx context.Context, req request) (*response, error) {
 func (s *Server) tools() []Tool {
 	tools := []Tool{}
 	for _, d := range s.Registry.Discover(s.Env) {
-		if !d.Enabled || d.Name != "vibes_probe" && d.Name != "vibes.adapter_capabilities" && d.Name != "codemode" {
+		if !d.Enabled || !containsTool(s.callableToolNames(), d.Name) {
 			continue
 		}
 		schema := map[string]any{"type": "object", "additionalProperties": false}
 		if d.Name == "codemode" {
 			schema["properties"] = map[string]any{"code": map[string]any{"type": "string", "description": "JavaScript async function body executed in the Vibes QuickJS sandbox"}}
 			schema["required"] = []string{"code"}
+		} else if d.Name == "vibes.read_skill" {
+			schema["properties"] = map[string]any{"name": map[string]any{"type": "string"}, "path": map[string]any{"type": "string"}}
+			schema["required"] = []string{"name"}
 		}
 		tools = append(tools, Tool{Name: d.Name, Description: d.Description,
 			InputSchema: schema,
 			Annotations: map[string]any{"readOnlyHint": d.ReadOnly, "destructiveHint": !d.ReadOnly}})
 	}
 	return tools
+}
+
+func containsTool(names []string, target string) bool {
+	for _, name := range names {
+		if name == target {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) call(ctx context.Context, name string, args map[string]any) (CallResult, error) {

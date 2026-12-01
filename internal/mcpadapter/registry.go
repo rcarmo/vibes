@@ -142,6 +142,9 @@ type Handler func(context.Context, map[string]interface{}) (interface{}, error)
 // MCP protocol wiring call through a stable registry while individual tools are
 // implemented incrementally.
 func (r Registry) HandlerFor(name string) (Handler, bool) {
+	if name == "vibes.read_skill" {
+		return newReadSkillHandler(), true
+	}
 	if name == "codemode" {
 		return func(context.Context, map[string]interface{}) (interface{}, error) { return nil, nil }, true
 	}
@@ -259,6 +262,15 @@ func defaultTools() []ToolDescriptor {
 			TODO:        "Implement metadata-only stat/hash helper; do not return file content.",
 		},
 		{
+			Name:        "vibes.read_skill",
+			Title:       "Read an installed skill",
+			Description: "Read bounded SKILL.md instructions or a relative text asset from Vibes-owned installed skills.",
+			Phase:       PhaseReadOnly,
+			Safety:      SafetyWorkspaceRead,
+			ReadOnly:    true,
+			Budget:      ContextBudget{MaxBytes: 20_000, MaxLines: 300},
+		},
+		{
 			Name:        "vibes.read_workspace_file_slice",
 			Title:       "Read workspace file slice",
 			Description: "Return a bounded text slice by line/byte limits; never return whole large files by default.",
@@ -340,7 +352,7 @@ func defaultTools() []ToolDescriptor {
 }
 
 func (s *Server) callableToolNames() []string {
-	return []string{"codemode", "vibes.adapter_capabilities", "vibes_probe"}
+	return []string{"codemode", "vibes.adapter_capabilities", "vibes.read_skill", "vibes_probe"}
 }
 
 func (s *Server) descriptor(name string) (ToolDescriptor, bool) {
@@ -356,6 +368,20 @@ func (s *Server) validateToolArguments(name string, args map[string]any) error {
 	descriptor, ok := s.descriptor(name)
 	if !ok {
 		return fmt.Errorf("tool not found: %s", name)
+	}
+	if name == "vibes.read_skill" {
+		if len(args) < 1 || len(args) > 2 {
+			return fmt.Errorf("%s accepts name and optional path", descriptor.Name)
+		}
+		if name, ok := args["name"].(string); !ok || name == "" {
+			return fmt.Errorf("%s requires a non-empty string name", descriptor.Name)
+		}
+		if path, ok := args["path"]; ok {
+			if _, ok := path.(string); !ok {
+				return fmt.Errorf("%s path must be a string", descriptor.Name)
+			}
+		}
+		return nil
 	}
 	if name == "codemode" {
 		if len(args) != 1 {
