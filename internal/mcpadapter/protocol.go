@@ -130,6 +130,9 @@ func (s *Server) tools() []Tool {
 		if d.Name == "codemode" {
 			schema["properties"] = map[string]any{"code": map[string]any{"type": "string", "description": "JavaScript async function body executed in the Vibes QuickJS sandbox"}}
 			schema["required"] = []string{"code"}
+		} else if d.Name == "web.search" {
+			schema["properties"] = map[string]any{"query": map[string]any{"type": "string"}, "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 10}}
+			schema["required"] = []string{"query"}
 		} else if d.Name == "vibes.read_skill" {
 			schema["properties"] = map[string]any{"name": map[string]any{"type": "string"}, "path": map[string]any{"type": "string"}}
 			schema["required"] = []string{"name"}

@@ -36,6 +36,8 @@ type Config struct {
 	VibesMCPEnabled       bool   `env:"VIBES_MCP_ENABLED" envDefault:"false"`
 	VibesMCPAutoInjectACP bool   `env:"VIBES_MCP_AUTO_INJECT_ACP" envDefault:"false"`
 	VibesMCPCommand       string `env:"VIBES_MCP_COMMAND"`
+	WebSearchURL          string `env:"VIBES_WEB_SEARCH_URL"`
+	WebSearchToken        string `env:"VIBES_WEB_SEARCH_TOKEN"`
 
 	// Pi
 	PiAgent               string `env:"VIBES_PI_AGENT"`

@@ -142,6 +142,9 @@ type Handler func(context.Context, map[string]interface{}) (interface{}, error)
 // MCP protocol wiring call through a stable registry while individual tools are
 // implemented incrementally.
 func (r Registry) HandlerFor(name string) (Handler, bool) {
+	if name == "web.search" {
+		return newWebSearchHandler(), true
+	}
 	if name == "vibes.read_skill" {
 		return newReadSkillHandler(), true
 	}
@@ -262,6 +265,15 @@ func defaultTools() []ToolDescriptor {
 			TODO:        "Implement metadata-only stat/hash helper; do not return file content.",
 		},
 		{
+			Name:        "web.search",
+			Title:       "Search the web",
+			Description: "Search a configured read-only service and return bounded titles, URLs and snippets.",
+			Phase:       PhaseReadOnly,
+			Safety:      SafetyAlwaysAvailable,
+			ReadOnly:    true,
+			Budget:      ContextBudget{MaxResults: 10, MaxBytes: 20_000},
+		},
+		{
 			Name:        "vibes.read_skill",
 			Title:       "Read an installed skill",
 			Description: "Read bounded SKILL.md instructions or a relative text asset from Vibes-owned installed skills.",
@@ -352,7 +364,7 @@ func defaultTools() []ToolDescriptor {
 }
 
 func (s *Server) callableToolNames() []string {
-	return []string{"codemode", "vibes.adapter_capabilities", "vibes.read_skill", "vibes_probe"}
+	return []string{"codemode", "vibes.adapter_capabilities", "vibes.read_skill", "vibes_probe", "web.search"}
 }
 
 func (s *Server) descriptor(name string) (ToolDescriptor, bool) {
@@ -368,6 +380,25 @@ func (s *Server) validateToolArguments(name string, args map[string]any) error {
 	descriptor, ok := s.descriptor(name)
 	if !ok {
 		return fmt.Errorf("tool not found: %s", name)
+	}
+	if name == "web.search" {
+		if len(args) < 1 || len(args) > 2 {
+			return fmt.Errorf("%s accepts query and optional limit", descriptor.Name)
+		}
+		query, ok := args["query"].(string)
+		if !ok || query == "" {
+			return fmt.Errorf("%s requires a non-empty string query", descriptor.Name)
+		}
+		if limit, ok := args["limit"]; ok {
+			value, ok := limit.(float64)
+			if !ok {
+				return fmt.Errorf("%s limit must be a number", descriptor.Name)
+			}
+			if value < 1 || value > 10 || value != float64(int(value)) {
+				return fmt.Errorf("%s limit must be an integer between 1 and 10", descriptor.Name)
+			}
+		}
+		return nil
 	}
 	if name == "vibes.read_skill" {
 		if len(args) < 1 || len(args) > 2 {

@@ -89,14 +89,14 @@ func TestServerCapabilitiesAreSerializable(t *testing.T) {
 func TestProtocolDiscoveryOnlyAdvertisesImplementedTools(t *testing.T) {
 	server := NewServer(bytes.NewBuffer(nil), io.Discard, io.Discard)
 	tools := server.tools()
-	if len(tools) != 4 {
+	if len(tools) != 5 {
 		t.Fatalf("callable tools=%d %#v", len(tools), tools)
 	}
 	got := map[string]bool{}
 	for _, tool := range tools {
 		got[tool.Name] = true
 	}
-	if !got["vibes_probe"] || !got["vibes.adapter_capabilities"] || !got["codemode"] || !got["vibes.read_skill"] {
+	if !got["vibes_probe"] || !got["vibes.adapter_capabilities"] || !got["codemode"] || !got["vibes.read_skill"] || !got["web.search"] {
 		t.Fatalf("tools=%v", got)
 	}
 }
