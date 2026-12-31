@@ -1,5 +1,8 @@
 ## Vibes
 
+> [!IMPORTANT]
+> **Maintenance mode:** Vibes is in maintenance mode (fixes only). Daily mobile and desktop agent workspace use has moved to **Pi Roam** (`@earendil-works/pi-roam`) and [`pi-roam-plugins`](https://github.com/rcarmo/pi-roam-plugins).
+
 Vibes puts a coding agent, a workspace editor and a terminal in a browser, with a layout that also works on a phone or tablet. I built it for personal use over Tailscale, inspired by [Toad][toad]. The interface follows [`piclaw`][piclaw]'s classic web UI, but Vibes is a separate Python application with its own agent adapters and storage.
 
 `main` contains the Python version. The Go implementation is preserved on the [`go` branch][go]; its build instructions and releases are separate.
